@@ -107,6 +107,26 @@ a {
   color: #315d42;
 }
 
+.group-card {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid #e7e8ef;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.group-card h2 {
+  margin: 0 0 6px;
+  color: #202033;
+  font-size: 18px;
+}
+
+.group-card p {
+  margin: 0;
+  color: #68687a;
+  font-size: 14px;
+}
+
 @media (max-width: 480px) {
   .signin-card {
     padding: 28px 22px;

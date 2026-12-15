@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import "./App.css";
+import Dashboard from "./Dashboard";
 
 function SigninPage() {
-  const [message, setMessage] = useState("");
-
   function handleSubmit(event) {
     event.preventDefault();
-    setMessage("Demo only: sign-in will be connected to the backend later.");
+    window.location.hash = "dashboard";
   }
 
   return (
@@ -20,24 +19,10 @@ function SigninPage() {
 
         <form onSubmit={handleSubmit}>
           <label htmlFor="signin-email">Email</label>
-          <input
-            id="signin-email"
-            name="email"
-            type="email"
-            placeholder="you@example.com"
-            autoComplete="email"
-            required
-          />
+          <input id="signin-email" name="email" type="email" required />
 
           <label htmlFor="signin-password">Password</label>
-          <input
-            id="signin-password"
-            name="password"
-            type="password"
-            placeholder="Enter your password"
-            autoComplete="current-password"
-            required
-          />
+          <input id="signin-password" name="password" type="password" required />
 
           <button type="submit">Sign in</button>
         </form>
@@ -45,58 +30,33 @@ function SigninPage() {
         <p className="signup-prompt">
           New to CircleUp? <a href="#signup">Create an account</a>
         </p>
-
-        {message && <p className="message" role="status">{message}</p>}
       </section>
     </main>
   );
 }
 
 function SignupPage() {
-  const [message, setMessage] = useState("");
-
-  function handleSubmit(event) {
-    event.preventDefault();
-    setMessage("Demo only: account creation will be connected to the backend later.");
-  }
-
   return (
     <main className="page">
-      <section className="signup-card">
+      <section className="signin-card">
         <div className="brand-mark" aria-hidden="true">C</div>
 
         <p className="eyebrow">CIRCLEUP</p>
         <h1>Create your account</h1>
         <p className="subtitle">Sign up to bring your groups together.</p>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={(event) => event.preventDefault()}>
           <label htmlFor="signup-name">Name</label>
-          <input
-            id="signup-name"
-            name="name"
-            type="text"
-            placeholder="Your name"
-            autoComplete="name"
-            required
-          />
+          <input id="signup-name" name="name" type="text" required />
 
           <label htmlFor="signup-email">Email</label>
-          <input
-            id="signup-email"
-            name="email"
-            type="email"
-            placeholder="you@example.com"
-            autoComplete="email"
-            required
-          />
+          <input id="signup-email" name="email" type="email" required />
 
           <label htmlFor="signup-password">Password</label>
           <input
             id="signup-password"
             name="password"
             type="password"
-            placeholder="Create a password"
-            autoComplete="new-password"
             minLength={8}
             required
           />
@@ -107,8 +67,6 @@ function SignupPage() {
         <p className="signup-prompt">
           Already have an account? <a href="#signin">Sign in</a>
         </p>
-
-        {message && <p className="message" role="status">{message}</p>}
       </section>
     </main>
   );
@@ -116,22 +74,40 @@ function SignupPage() {
 
 function App() {
   const [page, setPage] = useState(
-    window.location.hash === "#signup" ? "signup" : "signin"
+    window.location.hash === "#signup"
+      ? "signup"
+      : window.location.hash === "#dashboard"
+        ? "dashboard"
+        : "signin"
   );
 
   useEffect(() => {
-    function updatePageFromHash() {
-      setPage(window.location.hash === "#signup" ? "signup" : "signin");
+    function updatePage() {
+      const hash = window.location.hash;
+
+      if (hash === "#signup") {
+        setPage("signup");
+      } else if (hash === "#dashboard") {
+        setPage("dashboard");
+      } else {
+        setPage("signin");
+      }
     }
 
-    window.addEventListener("hashchange", updatePageFromHash);
+    window.addEventListener("hashchange", updatePage);
 
-    return () => {
-      window.removeEventListener("hashchange", updatePageFromHash);
-    };
+    return () => window.removeEventListener("hashchange", updatePage);
   }, []);
 
-  return page === "signup" ? <SignupPage /> : <SigninPage />;
+  if (page === "signup") {
+    return <SignupPage />;
+  }
+
+  if (page === "dashboard") {
+    return <Dashboard />;
+  }
+
+  return <SigninPage />;
 }
 
 export default App;
