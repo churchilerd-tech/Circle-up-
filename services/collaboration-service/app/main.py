@@ -1,11 +1,22 @@
 from fastapi import FastAPI
 from sqlalchemy import text
 from app.database import engine
+from app.models.expense import Expense
+from app.models.expense_split import ExpenseSplit
+from app.models.settlement import Settlement
+from app.models.event import Event
+from app.database import Base, engine
+Base.metadata.create_all(bind=engine)
+from app.routes.expense import router as expense_router
+from app.routes.event import router as event_router
+
 app = FastAPI(
     title="CircleUp Collaboration Service",
     description="Manages group expenses and events",
     version="1.0.0"
 )
+app.include_router(expense_router)
+app.include_router(event_router)
 @app.get("/")
 def home():
     return {
