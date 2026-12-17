@@ -1,57 +1,44 @@
 
-from fastapi import APIRouter, HTTPException
-from database import get_connection
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from database import get_db
+from app.models.group import Group, GroupMember
 from app.schemas.group import GroupCreate, GroupResponse
 
 router = APIRouter()
 
+
 @router.post("/create-group", response_model=GroupResponse)
-def create_group(group: GroupCreate):
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
+def create_group(group: GroupCreate, db: Session = Depends(get_db)):
     try:
-        cursor.execute(
-            """
-            INSERT INTO groups
-            (group_name, created_by, description, profile_image_url)
-            VALUES (%s, %s, %s, %s)
-            RETURNING group_id
-            """,
-            (
-                group.group_name,
-                group.created_by,
-                group.description,
-                group.profile_image_url
-            )
+        new_group = Group(
+            group_name=group.group_name,
+            created_by=group.created_by,
+            description=group.description,
+            profile_image_url=group.profile_image_url
         )
 
-        group_id = cursor.fetchone()[0]
+        db.add(new_group)
+        db.flush()
 
-        cursor.execute(
-            """
-            INSERT INTO group_members (group_id, user_id, role)
-            VALUES (%s, %s, %s)
-            """,
-            (group_id, group.created_by, "owner")
+        owner = GroupMember(
+            group_id=new_group.group_id,
+            user_id=group.created_by,
+            role="owner"
         )
 
-        conn.commit()
+        db.add(owner)
+        db.commit()
 
         return {
             "message": "Group created successfully",
-            "group_id": group_id
+            "group_id": new_group.group_id
         }
 
     except Exception as e:
-        conn.rollback()
+        db.rollback()
         print("CREATE GROUP ERROR:", e)
         raise HTTPException(
             status_code=500,
             detail="Unable to create group"
         )
-
-    finally:
-        cursor.close()
-        conn.close()

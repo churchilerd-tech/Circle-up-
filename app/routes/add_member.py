@@ -1,54 +1,48 @@
 
-from fastapi import APIRouter, HTTPException
-from database import get_connection
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from database import get_db
+from app.models.group import Group, GroupMember
 from app.schemas.group import AddMember
 
 router = APIRouter()
 
+
 @router.post("/add-member")
-def add_member(member: AddMember):
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
+def add_member(member: AddMember, db: Session = Depends(get_db)):
     try:
-        # 1. Check whether group exists
-        cursor.execute(
-            "SELECT group_id FROM groups WHERE group_id = %s",
-            (member.group_id,)
-        )
+        # Check whether group exists
+        group = db.query(Group).filter(
+            Group.group_id == member.group_id
+        ).first()
 
-        if cursor.fetchone() is None:
+        if group is None:
             raise HTTPException(
                 status_code=404,
                 detail="Group not found"
             )
 
-        # 2. Check duplicate member
-        cursor.execute(
-            """
-            SELECT id FROM group_members
-            WHERE group_id = %s AND user_id = %s
-            """,
-            (member.group_id, member.user_id)
-        )
+        # Check whether user is already a member
+        existing_member = db.query(GroupMember).filter(
+            GroupMember.group_id == member.group_id,
+            GroupMember.user_id == member.user_id
+        ).first()
 
-        if cursor.fetchone() is not None:
+        if existing_member:
             raise HTTPException(
                 status_code=400,
                 detail="User is already a member"
             )
 
-        # 3. Insert new member
-        cursor.execute(
-            """
-            INSERT INTO group_members (group_id, user_id, role)
-            VALUES (%s, %s, %s)
-            """,
-            (member.group_id, member.user_id, "member")
+        # Add new member
+        new_member = GroupMember(
+            group_id=member.group_id,
+            user_id=member.user_id,
+            role="member"
         )
 
-        conn.commit()
+        db.add(new_member)
+        db.commit()
 
         return {
             "message": "Member added successfully",
@@ -57,17 +51,13 @@ def add_member(member: AddMember):
         }
 
     except HTTPException:
-        conn.rollback()
+        db.rollback()
         raise
 
     except Exception as e:
-        conn.rollback()
+        db.rollback()
         print("ADD MEMBER ERROR:", e)
         raise HTTPException(
             status_code=500,
             detail="Unable to add member"
         )
-
-    finally:
-        cursor.close()
-        conn.close()
