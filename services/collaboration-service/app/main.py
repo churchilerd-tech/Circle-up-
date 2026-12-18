@@ -5,6 +5,7 @@ from app.models.expense import Expense
 from app.models.expense_split import ExpenseSplit
 from app.models.settlement import Settlement
 from app.models.event import Event
+from app.models.event_participant import EventParticipant
 from app.database import Base, engine
 Base.metadata.create_all(bind=engine)
 from app.routes.expense import router as expense_router
