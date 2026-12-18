@@ -10,3 +10,6 @@ __pycache__/
 
 # IDE files
 .vscode/
+
+# RSA private key
+keys/private.pem

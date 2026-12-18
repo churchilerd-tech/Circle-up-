@@ -1,0 +1,32 @@
+services:
+
+  etcd:
+    image: bitnamilegacy/etcd:3.5.11
+    container_name: circleup-etcd
+    environment:
+      ALLOW_NONE_AUTHENTICATION: "yes"
+      ETCD_ADVERTISE_CLIENT_URLS: "http://etcd:2379"
+    networks:
+      - circleup-apisix
+    restart: unless-stopped
+
+  apisix:
+    image: apache/apisix
+    container_name: circleup-apisix
+    depends_on:
+      - etcd
+    volumes:
+      - ./config.yaml:/usr/local/apisix/conf/config.yaml:ro
+    ports:
+      - "127.0.0.1:9080:9080"
+      - "127.0.0.1:9180:9180"
+    networks:
+      - circleup-apisix
+    restart: unless-stopped
+
+networks:
+  circleup-apisix:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
