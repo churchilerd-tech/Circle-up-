@@ -21,3 +21,9 @@ class UserResponse(BaseModel):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+class UserUpdate(BaseModel):
+    username: str | None = None
+    bio: str | None = None
+    avatar_url: str | None = None
+    dob: date | None = None

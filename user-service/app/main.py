@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import engine, Base, SessionLocal
 from app.models import user
-from app.schemas.user import UserCreate, UserResponse, UserLogin
+from app.schemas.user import UserCreate, UserResponse, UserLogin, UserUpdate
 from app.utils.security import hash_password, verify_password
 from app.utils.jwt import create_access_token, verify_access_token
 
@@ -164,5 +164,38 @@ def get_user_profile(
             status_code=404,
             detail="User not found"
         )
+
+    return current_user
+
+# Update User Profile API
+@app.put("/profile", response_model=UserResponse)
+def update_user_profile(
+    user_data: UserUpdate,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    current_user = db.query(user.User).filter(
+        user.User.id == int(user_id)
+    ).first()
+
+    if not current_user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    update_data = user_data.model_dump(exclude_unset=True)
+
+    if not update_data:
+        raise HTTPException(
+            status_code=400,
+            detail="No fields provided for update"
+        )
+
+    for field, value in update_data.items():
+        setattr(current_user, field, value)
+
+    db.commit()
+    db.refresh(current_user)
 
     return current_user
