@@ -11,7 +11,7 @@ services:
     restart: unless-stopped
 
   apisix:
-    image: apache/apisix
+    image: apache/apisix:3.21.0-debian
     container_name: circleup-apisix
     depends_on:
       - etcd

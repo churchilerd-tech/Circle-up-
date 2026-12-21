@@ -16,9 +16,9 @@ Base.metadata.create_all(bind=engine)
 
 # Initialize FastAPI
 app = FastAPI(
-    title="CircleUp User Service",
-    description="User management API for CircleUp",
-    version="1.0.0"
+    docs_url="/docs",
+    openapi_url="/openapi.json",
+    root_path="/users"
 )
 
 
