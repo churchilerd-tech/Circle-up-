@@ -55,3 +55,10 @@ class UserLookupRequest(BaseModel):
 
 class UserLookupResponse(BaseModel):
     registered: bool
+
+class TokenRevocationRequest(BaseModel):
+    jti: str
+
+
+class TokenRevocationResponse(BaseModel):
+    revoked: bool

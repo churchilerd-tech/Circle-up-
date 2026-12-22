@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta, date
 from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database import engine, Base, SessionLocal
@@ -19,7 +20,9 @@ from app.schemas.user import (
     ForgotPassword,
     ResetPassword,
     UserLookupRequest,
-    UserLookupResponse
+    UserLookupResponse,
+    TokenRevocationRequest,
+    TokenRevocationResponse
 )
 from app.utils.security import hash_password, verify_password
 from app.utils.jwt import create_access_token, get_token_payload
@@ -505,3 +508,35 @@ def reset_password(
     return {
         "message": "Password reset successfully. Please login again."
     }
+
+@app.post(
+    "/auth/check-revocation",
+    response_model=TokenRevocationResponse
+)
+@app.post(
+    "/auth/check-revocation",
+    response_model=TokenRevocationResponse
+)
+def check_token_revocation(
+    request: TokenRevocationRequest,
+    db: Session = Depends(get_db),
+    authorized: bool = Depends(verify_internal_api_key)
+):
+    try:
+        revoked = db.execute(
+            text("""
+                SELECT id
+                FROM revoked_tokens
+                WHERE token_id = :jti
+            """),
+            {"jti": request.jti}
+        ).fetchone()
+
+        return {"revoked": revoked is not None}
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to check token revocation. Database unavailable."
+        )
