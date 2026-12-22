@@ -1,12 +1,12 @@
 from pydantic import BaseModel, EmailStr
 from datetime import date
 
-
 class UserCreate(BaseModel):
     username: str
     email: EmailStr
     password: str
     dob: date
+    parent_email: EmailStr | None = None
 
 
 class UserResponse(BaseModel):
@@ -49,4 +49,9 @@ class ForgotPassword(BaseModel):
 class ResetPassword(BaseModel):
     token: str
     new_password: str
-    
+
+class UserLookupRequest(BaseModel):
+    email: EmailStr
+
+class UserLookupResponse(BaseModel):
+    registered: bool

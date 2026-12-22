@@ -1,7 +1,8 @@
 import secrets
-from datetime import datetime, timezone, timedelta
+import os
+from datetime import datetime, timezone, timedelta, date
 
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -16,7 +17,9 @@ from app.schemas.user import (
     UserProfileResponse,
     ChangePassword,
     ForgotPassword,
-    ResetPassword
+    ResetPassword,
+    UserLookupRequest,
+    UserLookupResponse
 )
 from app.utils.security import hash_password, verify_password
 from app.utils.jwt import create_access_token, get_token_payload
@@ -36,6 +39,29 @@ app = FastAPI(
 
 # HTTP Bearer authentication
 oauth2_scheme = HTTPBearer()
+
+# Internal service authentication
+def verify_internal_api_key(
+    x_internal_api_key: str = Header(...)
+):
+    internal_api_key = os.getenv("INTERNAL_API_KEY")
+
+    if not internal_api_key:
+        raise HTTPException(
+            status_code=500,
+            detail="Internal API key is not configured"
+        )
+
+    if not secrets.compare_digest(
+        x_internal_api_key,
+        internal_api_key
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid internal API key"
+        )
+
+    return True
 
 
 # Database dependency
@@ -181,6 +207,7 @@ def test_database():
 
 
 # User Registration API
+# User Registration API
 @app.post("/register", response_model=UserResponse)
 def register_user(
     user_data: UserCreate,
@@ -196,11 +223,37 @@ def register_user(
             detail="Email already registered"
         )
 
+    # Calculate user's age
+    today = date.today()
+    age = today.year - user_data.dob.year
+
+    if (today.month, today.day) < (
+        user_data.dob.month, user_data.dob.day
+    ):
+        age -= 1
+
+    # Require parent email for users below 18
+    if age < 18 and not user_data.parent_email:
+        raise HTTPException(
+            status_code=400,
+            detail="Parent or guardian email is required for users under 18"
+        )
+
+    # Prevent using the same email
+    if user_data.parent_email and (
+        user_data.parent_email.lower() == user_data.email.lower()
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Parent email must be different from user email"
+        )
+
     hashed_password = hash_password(user_data.password)
 
     new_user = user.User(
         username=user_data.username,
         email=user_data.email,
+        parent_email=user_data.parent_email,
         password=hashed_password,
         dob=user_data.dob
     )
@@ -210,6 +263,24 @@ def register_user(
     db.refresh(new_user)
 
     return new_user
+
+# Internal Registered Email Lookup API
+@app.post(
+    "/internal/users/lookup",
+    response_model=UserLookupResponse
+)
+def lookup_registered_email(
+    request: UserLookupRequest,
+    db: Session = Depends(get_db),
+    authorized: bool = Depends(verify_internal_api_key)
+):
+    existing_user = db.query(user.User).filter(
+        user.User.email == request.email
+    ).first()
+
+    return {
+        "registered": existing_user is not None
+    }
 
 
 # User Login API

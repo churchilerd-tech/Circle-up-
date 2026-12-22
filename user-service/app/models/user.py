@@ -12,6 +12,7 @@ class User(Base):
 
     username = Column("name", String, nullable=False)
     email = Column(String, unique=True, index=True, nullable=False)
+    parent_email = Column(String, nullable=True)
     password = Column("password_hash", String, nullable=False)
 
     reset_token_hash = Column(String, nullable=True)
