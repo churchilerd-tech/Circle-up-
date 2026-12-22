@@ -1,3 +1,6 @@
+import secrets
+from datetime import datetime, timezone, timedelta
+
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import text
@@ -5,9 +8,18 @@ from sqlalchemy.orm import Session
 
 from app.database import engine, Base, SessionLocal
 from app.models import user
-from app.schemas.user import UserCreate, UserResponse, UserLogin, UserUpdate, UserProfileResponse, ChangePassword
+from app.schemas.user import (
+    UserCreate,
+    UserResponse,
+    UserLogin,
+    UserUpdate,
+    UserProfileResponse,
+    ChangePassword,
+    ForgotPassword,
+    ResetPassword
+)
 from app.utils.security import hash_password, verify_password
-from app.utils.jwt import create_access_token, verify_access_token
+from app.utils.jwt import create_access_token, get_token_payload
 
 
 # Create database tables
@@ -37,20 +49,100 @@ def get_db():
 
 # JWT verification dependency
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(oauth2_scheme)
+    credentials: HTTPAuthorizationCredentials = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
 ):
     token = credentials.credentials
 
-    user_id = verify_access_token(token)
+    payload = get_token_payload(token)
 
-    if user_id is None:
+    if payload is None:
         raise HTTPException(
             status_code=401,
-            detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"}
+            detail="Invalid or expired token"
+        )
+
+    user_id = payload.get("sub")
+    token_id = payload.get("jti")
+    token_version = payload.get("token_version")
+
+    if user_id is None or token_id is None or token_version is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token"
+        )
+
+    try:
+        user_record = db.query(user.User).filter(
+            user.User.id == int(user_id)
+        ).first()
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token"
+        )
+
+    if user_record is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token"
+        )
+
+    if token_version != user_record.token_version:
+        raise HTTPException(
+            status_code=401,
+            detail="Token is no longer valid. Please login again."
+        )
+
+    revoked = db.execute(
+        text(
+            "SELECT id FROM revoked_tokens WHERE token_id = :token_id"
+        ),
+        {"token_id": token_id}
+    ).fetchone()
+
+    if revoked:
+        raise HTTPException(
+            status_code=401,
+            detail="Token has been revoked"
         )
 
     return user_id
+
+
+# Logout API
+@app.post("/logout")
+def logout(
+    credentials: HTTPAuthorizationCredentials = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+    current_user: str = Depends(get_current_user)
+):
+    token = credentials.credentials
+
+    payload = get_token_payload(token)
+
+    token_id = payload.get("jti")
+    expires_at = datetime.fromtimestamp(
+        payload.get("exp"),
+        tz=timezone.utc
+    )
+
+    db.execute(
+        text("""
+            INSERT INTO revoked_tokens (token_id, expires_at)
+            VALUES (:token_id, :expires_at)
+        """),
+        {
+            "token_id": token_id,
+            "expires_at": expires_at
+        }
+    )
+
+    db.commit()
+
+    return {
+        "message": "Logged out successfully"
+    }
 
 
 # Home API
@@ -61,7 +153,7 @@ def home():
     }
 
 
-# Health check API
+# Health Check API
 @app.get("/health")
 def health_check():
     return {
@@ -69,7 +161,7 @@ def health_check():
     }
 
 
-# Database connection test
+# Database Connection Test
 @app.get("/db-test")
 def test_database():
     try:
@@ -140,7 +232,10 @@ def login_user(
         )
 
     access_token = create_access_token(
-        data={"sub": str(existing_user.id)}
+        data={
+            "sub": str(existing_user.id),
+            "token_version": existing_user.token_version
+        }
     )
 
     return {
@@ -166,6 +261,7 @@ def get_user_profile(
         )
 
     return current_user
+
 
 # Update User Profile API
 @app.put("/profile", response_model=UserResponse)
@@ -200,6 +296,7 @@ def update_user_profile(
 
     return current_user
 
+
 # Change Password API
 @app.put("/change-password")
 def change_password(
@@ -232,10 +329,108 @@ def change_password(
             detail="New password must contain at least 8 characters"
         )
 
-    current_user.password = hash_password(password_data.new_password)
+    current_user.password = hash_password(
+        password_data.new_password
+    )
 
     db.commit()
 
     return {
         "message": "Password changed successfully"
+    }
+
+
+# Forgot Password API
+@app.post("/forgot-password")
+def forgot_password(
+    request: ForgotPassword,
+    db: Session = Depends(get_db)
+):
+    existing_user = db.query(user.User).filter(
+        user.User.email == request.email
+    ).first()
+
+    if not existing_user:
+        return {
+            "message": "If the email is registered, a password reset link will be sent."
+        }
+
+    # Generate secure reset token
+    reset_token = secrets.token_urlsafe(32)
+
+    # Store hashed token
+    existing_user.reset_token_hash = hash_password(reset_token)
+
+    # Set expiry to 15 minutes
+    existing_user.reset_token_expires_at = (
+        datetime.now(timezone.utc) + timedelta(minutes=15)
+    )
+
+    db.commit()
+
+    return {
+        "message": "If the email is registered, a password reset link will be sent.",
+        "reset_token": reset_token
+    }
+
+
+# Reset Password API
+@app.post("/reset-password")
+def reset_password(
+    request: ResetPassword,
+    db: Session = Depends(get_db)
+):
+    if len(request.new_password) < 8:
+        raise HTTPException(
+            status_code=400,
+            detail="New password must contain at least 8 characters"
+        )
+
+    # Find user with matching reset token
+    users = db.query(user.User).filter(
+        user.User.reset_token_hash.isnot(None)
+    ).all()
+
+    current_user = None
+
+    for existing_user in users:
+        if verify_password(
+            request.token,
+            existing_user.reset_token_hash
+        ):
+            current_user = existing_user
+            break
+
+    if not current_user:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid reset token"
+        )
+
+    # Check reset token expiry
+    if (
+        current_user.reset_token_expires_at is None
+        or current_user.reset_token_expires_at <= datetime.now(timezone.utc)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Reset token has expired"
+        )
+
+    # Update password
+    current_user.password = hash_password(
+        request.new_password
+    )
+
+    # Invalidate all previously issued access tokens
+    current_user.token_version += 1
+
+    # Clear reset token
+    current_user.reset_token_hash = None
+    current_user.reset_token_expires_at = None
+
+    db.commit()
+
+    return {
+        "message": "Password reset successfully. Please login again."
     }

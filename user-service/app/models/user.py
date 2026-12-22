@@ -14,6 +14,13 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     password = Column("password_hash", String, nullable=False)
 
+    reset_token_hash = Column(String, nullable=True)
+
+    reset_token_expires_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+    
     dob = Column(Date, nullable=False)
 
     bio = Column(String, nullable=True)
@@ -21,6 +28,7 @@ class User(Base):
 
     role = Column(String, nullable=False, default="user")
     status = Column(String, nullable=False, default="active")
+    token_version = Column(Integer, nullable=False, default=0)
 
     privacy = Column(JSONB, nullable=False)
 
