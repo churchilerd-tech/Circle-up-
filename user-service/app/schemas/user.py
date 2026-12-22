@@ -27,3 +27,18 @@ class UserUpdate(BaseModel):
     bio: str | None = None
     avatar_url: str | None = None
     dob: date | None = None
+
+class UserProfileResponse(BaseModel):
+    id: int
+    username: str
+    email: EmailStr
+    dob: date
+    bio: str | None = None
+    avatar_url: str | None = None
+
+    class Config:
+        from_attributes = True
+
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str

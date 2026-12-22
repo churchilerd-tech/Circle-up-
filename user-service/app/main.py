@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import engine, Base, SessionLocal
 from app.models import user
-from app.schemas.user import UserCreate, UserResponse, UserLogin, UserUpdate
+from app.schemas.user import UserCreate, UserResponse, UserLogin, UserUpdate, UserProfileResponse, ChangePassword
 from app.utils.security import hash_password, verify_password
 from app.utils.jwt import create_access_token, verify_access_token
 
@@ -150,7 +150,7 @@ def login_user(
 
 
 # Protected User Profile API
-@app.get("/profile", response_model=UserResponse)
+@app.get("/profile", response_model=UserProfileResponse)
 def get_user_profile(
     user_id: str = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -199,3 +199,43 @@ def update_user_profile(
     db.refresh(current_user)
 
     return current_user
+
+# Change Password API
+@app.put("/change-password")
+def change_password(
+    password_data: ChangePassword,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    current_user = db.query(user.User).filter(
+        user.User.id == int(user_id)
+    ).first()
+
+    if not current_user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    if not verify_password(
+        password_data.current_password,
+        current_user.password
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Current password is incorrect"
+        )
+
+    if len(password_data.new_password) < 8:
+        raise HTTPException(
+            status_code=400,
+            detail="New password must contain at least 8 characters"
+        )
+
+    current_user.password = hash_password(password_data.new_password)
+
+    db.commit()
+
+    return {
+        "message": "Password changed successfully"
+    }
