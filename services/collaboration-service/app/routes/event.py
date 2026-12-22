@@ -8,9 +8,12 @@ from app.schemas.event import EventCreate, EventResponse, EventUpdate
 from app.models.event_participant import EventParticipant
 from app.schemas.event_participant import (EventParticipantCreate,EventParticipantResponse,EventParticipantUpdate)
 
+from app.core.security import get_current_user
+
 router = APIRouter(
     prefix="/events",
-    tags=["Events"]
+    tags=["Events"],
+    dependencies=[Depends(get_current_user)]
 )
 
 @router.post("/", response_model=EventResponse)

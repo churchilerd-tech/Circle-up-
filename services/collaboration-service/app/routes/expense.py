@@ -11,10 +11,12 @@ from app.schemas.expense_split import ExpenseSplitRequest, ExpenseSplitResponse
 from app.models.settlement import Settlement
 from app.schemas.settlement import SettlementCreate, SettlementResponse
 
+from app.core.security import get_current_user
 
 router = APIRouter(
     prefix="/expenses",
-    tags=["Expenses"]
+    tags=["Expenses"],
+    dependencies=[Depends(get_current_user)]
 )
 
 
