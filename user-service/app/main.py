@@ -268,6 +268,7 @@ def register_user(
     return new_user
 
 # Internal Registered Email Lookup API
+# Internal Registered Email Lookup API
 @app.post(
     "/internal/users/lookup",
     response_model=UserLookupResponse
@@ -281,10 +282,28 @@ def lookup_registered_email(
         user.User.email == request.email
     ).first()
 
-    return {
-        "registered": existing_user is not None
-    }
+    if not existing_user:
+        return {
+            "registered": False
+        }
 
+    # Calculate user's age
+    today = date.today()
+    age = today.year - existing_user.dob.year
+
+    if (today.month, today.day) < (
+        existing_user.dob.month,
+        existing_user.dob.day
+    ):
+        age -= 1
+
+    return {
+        "registered": True,
+        "user_id": existing_user.id,
+        "email": existing_user.email,
+        "age": age,
+        "parent_email": existing_user.parent_email
+    }
 
 # User Login API
 @app.post("/login")

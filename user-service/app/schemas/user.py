@@ -55,6 +55,10 @@ class UserLookupRequest(BaseModel):
 
 class UserLookupResponse(BaseModel):
     registered: bool
+    user_id: int | None = None
+    email: EmailStr | None = None
+    age: int | None = None
+    parent_email: EmailStr | None = None
 
 class TokenRevocationRequest(BaseModel):
     jti: str
