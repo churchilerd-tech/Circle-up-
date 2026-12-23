@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+
+from pydantic import BaseModel, EmailStr
+from datetime import datetime
 
 class GroupCreate(BaseModel):
     group_name: str
@@ -6,9 +8,28 @@ class GroupCreate(BaseModel):
     description: str | None = None
     profile_image_url: str | None = None
 
+
 class GroupResponse(BaseModel):
     message: str
     group_id: int
+
 class AddMember(BaseModel):
     group_id: int
     user_id: int
+class InvitationCreate(BaseModel):
+    group_id: int
+    invitee_email: EmailStr
+
+
+class InvitationResponse(BaseModel):
+    invitation_id: int
+    group_id: int
+    invited_by_user_id: int
+    invitee_user_id: int
+    invitee_email: EmailStr
+    invitation_status: str
+    parent_approval_status: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True

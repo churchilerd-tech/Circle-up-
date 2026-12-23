@@ -4,7 +4,7 @@ from logging.config import fileConfig
 from alembic import context
 
 from database import Base, engine
-from app.models.group import Group, GroupMember
+from app.models.group import Group, GroupMember, GroupInvitation
 
 
 # Alembic Config object
