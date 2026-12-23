@@ -9,3 +9,5 @@ python-dotenv
 cloudinary
 python-jose[cryptography]
 python-multipart
+grpcio
+grpcio-tools
