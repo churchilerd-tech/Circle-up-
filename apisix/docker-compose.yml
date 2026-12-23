@@ -24,6 +24,22 @@ services:
       - circleup-apisix
     restart: unless-stopped
 
+  
+  user-service:
+    build:
+      context: ../user-service
+      dockerfile: Dockerfile
+    container_name: circleup-user-service
+    env_file:
+      - ../user-service/.env
+    environment:
+      RUNNING_IN_DOCKER: "true"
+    volumes:
+      - ../user-service/keys:/app/keys:ro
+    networks:
+      - circleup-apisix
+    restart: unless-stopped
+
 networks:
   circleup-apisix:
     driver: bridge

@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta, date
 from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import text
+from app.utils.email import send_password_reset_email
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -461,9 +462,18 @@ def forgot_password(
 
     db.commit()
 
+    # Create password reset link
+    frontend_url = os.getenv("FRONTEND_RESET_URL")
+    reset_link = f"{frontend_url}?token={reset_token}"
+
+    # Send reset email
+    send_password_reset_email(
+        existing_user.email,
+        reset_link
+    )
+
     return {
-        "message": "If the email is registered, a password reset link will be sent.",
-        "reset_token": reset_token
+        "message": "If the email is registered, a password reset link will be sent."
     }
 
 
