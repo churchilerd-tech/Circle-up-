@@ -67,12 +67,23 @@ def get_current_user(
     payload = verify_token(token)
 
     # Step 2: Check token revocation with User Service
-    is_revoked = check_token_revocation(payload["jti"])
+    token_version = payload.get("token_version")
+    if type(token_version) is not int:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token",
+        )
+
+    is_revoked = check_token_revocation(
+        payload["jti"],
+        payload["sub"],
+        token_version,
+    )
 
     if is_revoked:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has been revoked"
+            detail="Token is invalid or has been revoked"
         )
 
     # Step 3: Return authenticated user information

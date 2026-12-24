@@ -1,56 +1,63 @@
 import os
-import httpx
+import grpc
 
 from dotenv import load_dotenv
 from fastapi import HTTPException, status
 
+from common.grpc.client import create_secure_channel
+from proto.user import user_pb2, user_pb2_grpc
+
 load_dotenv()
 
-USER_SERVICE_URL = os.getenv("USER_SERVICE_URL")
-INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY")
-
-
-def check_token_revocation(jti: str) -> bool:
-
-    # Check configuration
-    if not USER_SERVICE_URL or not INTERNAL_API_KEY:
+def check_token_revocation(
+    jti: str,
+    sub: str,
+    token_version: int,
+) -> bool:
+    setting_names = (
+        "USER_SERVICE_GRPC_TARGET",
+        "GRPC_CLIENT_CERT_PATH",
+        "GRPC_CLIENT_KEY_PATH",
+        "GRPC_ROOT_CA_PATH",
+    )
+    missing = [name for name in setting_names if not os.getenv(name)]
+    if missing:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="User Service configuration is missing"
+            detail="gRPC client configuration is missing: " + ", ".join(missing),
         )
 
-    # Prepare request
-    url = f"{USER_SERVICE_URL}/auth/check-revocation"
-
-    headers = {
-        "x-internal-api-key": INTERNAL_API_KEY
-    }
-
-    payload = {
-        "jti": jti
-    }
+    target = os.environ["USER_SERVICE_GRPC_TARGET"]
+    client_cert_path = os.environ["GRPC_CLIENT_CERT_PATH"]
+    client_key_path = os.environ["GRPC_CLIENT_KEY_PATH"]
+    root_ca_path = os.environ["GRPC_ROOT_CA_PATH"]
+    try:
+        channel = create_secure_channel(
+            target,
+            client_cert_path,
+            client_key_path,
+            root_ca_path,
+        )
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to load gRPC client certificate configuration",
+        ) from error
 
     try:
-        response = httpx.post(
-            url,
-            json=payload,
-            headers=headers,
-            timeout=5.0
+        response = user_pb2_grpc.UserServiceStub(channel).CheckTokenRevocation(
+            user_pb2.CheckTokenRevocationRequest(
+                jti=jti,
+                sub=sub,
+                token_version=token_version,
+            ),
+            timeout=5.0,
         )
-
-        response.raise_for_status()
-
-        result = response.json()
-
-        revoked = result.get("revoked")
-
-        if not isinstance(revoked, bool):
-            raise ValueError("Invalid revocation response")
-
-        return revoked
-
-    except (httpx.HTTPError, ValueError):
+        return not response.valid
+    except grpc.RpcError as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to verify token revocation with User Service"
-        )
+            detail="Unable to verify token validity with User Service",
+        ) from error
+    finally:
+        channel.close()

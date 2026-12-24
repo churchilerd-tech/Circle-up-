@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package circleup.user.v1;
+
+service UserService {
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+  rpc CheckTokenRevocation(CheckTokenRevocationRequest)
+      returns (CheckTokenRevocationResponse);
+}
+
+message GetUserRequest {
+  int64 user_id = 1;
+}
+
+message GetUserResponse {
+  int64 user_id = 1;
+  string username = 2;
+  string email = 3;
+}
+
+message CheckTokenRevocationRequest {
+  string jti = 1;
+  string sub = 2;
+  int64 token_version = 3;
+}
+
+message CheckTokenRevocationResponse {
+  bool valid = 1;
+}
