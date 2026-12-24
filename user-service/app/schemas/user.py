@@ -62,7 +62,9 @@ class UserLookupResponse(BaseModel):
 
 class TokenRevocationRequest(BaseModel):
     jti: str
+    sub: str
+    token_version: int
 
 
 class TokenRevocationResponse(BaseModel):
-    revoked: bool
+    valid: bool

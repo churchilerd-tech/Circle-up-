@@ -426,6 +426,7 @@ def change_password(
     current_user.password = hash_password(
         password_data.new_password
     )
+    current_user.token_version += 1
 
     db.commit()
 
@@ -542,16 +543,27 @@ def reset_password(
     "/auth/check-revocation",
     response_model=TokenRevocationResponse
 )
-@app.post(
-    "/auth/check-revocation",
-    response_model=TokenRevocationResponse
-)
 def check_token_revocation(
     request: TokenRevocationRequest,
     db: Session = Depends(get_db),
     authorized: bool = Depends(verify_internal_api_key)
 ):
     try:
+        try:
+            user_id = int(request.sub)
+        except ValueError:
+            return {"valid": False}
+
+        user_record = db.query(user.User).filter(
+            user.User.id == user_id
+        ).first()
+
+        if user_record is None:
+            return {"valid": False}
+
+        if user_record.token_version != request.token_version:
+            return {"valid": False}
+
         revoked = db.execute(
             text("""
                 SELECT id
@@ -561,11 +573,14 @@ def check_token_revocation(
             {"jti": request.jti}
         ).fetchone()
 
-        return {"revoked": revoked is not None}
+        if revoked:
+            return {"valid": False}
+
+        return {"valid": True}
 
     except SQLAlchemyError:
         db.rollback()
         raise HTTPException(
             status_code=503,
-            detail="Unable to check token revocation. Database unavailable."
+            detail="Unable to validate token. Database unavailable."
         )

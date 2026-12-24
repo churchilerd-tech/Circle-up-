@@ -32,6 +32,8 @@ services:
     container_name: circleup-user-service
     env_file:
       - ../user-service/.env
+    ports:
+      - "127.0.0.1:8001:8000"
     environment:
       RUNNING_IN_DOCKER: "true"
     volumes:
