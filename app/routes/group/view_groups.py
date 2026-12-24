@@ -4,14 +4,19 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from app.models.group import Group, GroupMember
+from app.core.auth import get_current_user
 
 router = APIRouter()
 
 
-@router.get("/my-groups/{user_id}")
-def view_my_groups(user_id: int, db: Session = Depends(get_db)):
-
+@router.get("/my-groups")
+def view_my_groups(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
+):
     try:
+        user_id = current_user["user_id"]
+
         groups = (
             db.query(Group)
             .join(
@@ -37,6 +42,9 @@ def view_my_groups(user_id: int, db: Session = Depends(get_db)):
                 for group in groups
             ]
         }
+
+    except HTTPException:
+        raise
 
     except Exception as e:
         print("VIEW GROUPS ERROR:", e)

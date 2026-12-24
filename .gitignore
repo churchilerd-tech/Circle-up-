@@ -20,3 +20,7 @@ venv/
 # System files
 .DS_Store
 Thumbs.db
+# Private keys - never commit
+*.key
+*_private.pem
+private*.pem

@@ -9,15 +9,18 @@ from app.routes.group import update_group
 from app.routes.group import delete_group
 
 # Member routes
-from app.routes.members.add_member import router as member_router
 from app.routes.members import remove_member
-from app.routes.members import transfer_ownership
 from app.routes.members import leave_group
+from app.routes.members import promote_member
+from app.routes.members import demote_owner
+
+# Invitation routes
 from app.routes.invitations.send_invitation import router as invitation_router
 from app.routes.invitations.parent_approval import router as parent_approval_router
 from app.routes.invitations.respond_invitation import router as respond_invitation_router
 from app.routes.invitations.view_received_invitations import router as received_invitations_router
 from app.routes.invitations.view_parent_requests import router as parent_requests_router
+
 app = FastAPI(
     title="CircleUp Group Management Service",
     description="API for managing CircleUp groups",
@@ -32,16 +35,19 @@ app.include_router(update_group.router)
 app.include_router(delete_group.router)
 
 # Register member routes
-app.include_router(member_router)
 app.include_router(remove_member.router)
-app.include_router(transfer_ownership.router)
 app.include_router(leave_group.router)
+app.include_router(promote_member.router)
+app.include_router(demote_owner.router)
 
+# Register invitation routes
 app.include_router(invitation_router)
 app.include_router(parent_approval_router)
 app.include_router(respond_invitation_router)
 app.include_router(received_invitations_router)
 app.include_router(parent_requests_router)
+
+
 @app.get("/")
 def home():
     return {

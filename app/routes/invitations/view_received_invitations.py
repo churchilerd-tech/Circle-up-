@@ -1,18 +1,29 @@
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_
 
 from database import get_db
+from app.core.auth import get_current_user
 from app.models.group import GroupInvitation, Group
+
 
 router = APIRouter(tags=["Group Invitations"])
 
 
-@router.get("/received-invitations/{user_id}")
+# ==========================================
+# VIEW RECEIVED INVITATIONS
+# 1. User's own invitation history
+# 2. Pending invitations for their children
+# ==========================================
+
+@router.get("/received-invitations")
 def view_received_invitations(
-    user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
+    user_id = current_user["user_id"]
+
     invitations = (
         db.query(GroupInvitation, Group.group_name)
         .join(
@@ -24,7 +35,7 @@ def view_received_invitations(
                 # Show the user's own invitation history
                 GroupInvitation.invitee_user_id == user_id,
 
-                # Show only pending invitations for the user's child
+                # Show pending invitations for the user's child
                 and_(
                     GroupInvitation.parent_user_id == user_id,
                     GroupInvitation.invitation_status == "pending"

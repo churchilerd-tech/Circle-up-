@@ -1,24 +1,24 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-
 from database import get_db
+from app.core.auth import get_current_user
 from app.models.group import Group, GroupMember
-
-router = APIRouter()
-
-
-@router.delete("/leave-group/{group_id}/{user_id}")
+router = APIRouter(tags=["Group Members"])
+@router.delete("/leave-group/{group_id}")
 def leave_group(
     group_id: int,
-    user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
+    user_id = current_user["user_id"]
+
     try:
         # 1. Check whether the group exists
+        # Lock group row to protect owner count checks
         group = db.query(Group).filter(
             Group.group_id == group_id
-        ).first()
+        ).with_for_update().first()
 
         if group is None:
             raise HTTPException(
@@ -38,12 +38,19 @@ def leave_group(
                 detail="You are not a member of this group"
             )
 
-        # 3. Prevent the owner from leaving directly
+        # 3. If the user is an owner, check remaining owners
         if member.role == "owner":
-            raise HTTPException(
-                status_code=400,
-                detail="Owner must transfer ownership before leaving the group"
-            )
+
+            owner_count = db.query(GroupMember).filter(
+                GroupMember.group_id == group_id,
+                GroupMember.role == "owner"
+            ).count()
+
+            if owner_count <= 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="You cannot leave because at least one owner must remain"
+                )
 
         # 4. Remove the member from the group
         db.delete(member)
@@ -56,6 +63,7 @@ def leave_group(
         }
 
     except HTTPException:
+        db.rollback()
         raise
 
     except Exception as e:

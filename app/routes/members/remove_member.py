@@ -3,23 +3,33 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database import get_db
+from app.core.auth import get_current_user
 from app.models.group import Group, GroupMember
 
-router = APIRouter()
+
+router = APIRouter(tags=["Group Members"])
 
 
-@router.delete("/remove-member/{group_id}/{owner_id}/{user_id}")
+# ==========================================
+# REMOVE GROUP MEMBER
+# Only owners can remove other users
+# ==========================================
+
+@router.delete("/remove-member/{group_id}/{user_id}")
 def remove_member(
     group_id: int,
-    owner_id: int,
     user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
+    owner_id = current_user["user_id"]
+
     try:
-        # Check whether the group exists
+        # 1. Check whether the group exists
+        # Lock group row to protect owner count checks
         group = db.query(Group).filter(
             Group.group_id == group_id
-        ).first()
+        ).with_for_update().first()
 
         if group is None:
             raise HTTPException(
@@ -27,7 +37,7 @@ def remove_member(
                 detail="Group not found"
             )
 
-        # Check whether the requester is the owner
+        # 2. Verify requester is an owner
         owner = db.query(GroupMember).filter(
             GroupMember.group_id == group_id,
             GroupMember.user_id == owner_id,
@@ -37,17 +47,17 @@ def remove_member(
         if owner is None:
             raise HTTPException(
                 status_code=403,
-                detail="Only the group owner can remove members"
+                detail="Only group owners can remove members"
             )
 
-        # Prevent owner from removing themselves
+        # 3. Prevent self-removal
         if owner_id == user_id:
             raise HTTPException(
                 status_code=400,
-                detail="Owner cannot remove themselves using this API"
+                detail="Use the leave-group API to leave the group"
             )
 
-        # Check whether the target user is a member
+        # 4. Check whether target user is a group member
         member = db.query(GroupMember).filter(
             GroupMember.group_id == group_id,
             GroupMember.user_id == user_id
@@ -59,7 +69,21 @@ def remove_member(
                 detail="Member not found in this group"
             )
 
-        # Remove the member
+        # 5. Protect the last remaining owner
+        if member.role == "owner":
+
+            owner_count = db.query(GroupMember).filter(
+                GroupMember.group_id == group_id,
+                GroupMember.role == "owner"
+            ).count()
+
+            if owner_count <= 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A group must have at least one owner"
+                )
+
+        # 6. Remove the member
         db.delete(member)
         db.commit()
 
@@ -70,11 +94,13 @@ def remove_member(
         }
 
     except HTTPException:
+        db.rollback()
         raise
 
     except Exception as e:
         db.rollback()
         print("REMOVE MEMBER ERROR:", e)
+
         raise HTTPException(
             status_code=500,
             detail="Unable to remove member"

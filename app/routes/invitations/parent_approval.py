@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from database import get_db
+from app.core.auth import get_current_user
 from app.models.group import GroupInvitation
 from app.services.parent_approval import (
     hash_approval_token,
@@ -55,7 +56,7 @@ def result_page(heading: str, message: str, success: bool = True):
     """
 
 
-# GET: Process parent's decision directly from the email button.
+# GET: Process parent's decision from the email button.
 @router.get(
     "/parent-approval/{token}/confirm",
     response_class=HTMLResponse
@@ -178,97 +179,17 @@ def parent_approval_confirmation(
         )
 
 
-# POST: Keep this endpoint for compatibility with direct API calls.
-@router.post("/parent-approval/{token}")
-def parent_approval(
-    token: str,
-    decision: str,
-    db: Session = Depends(get_db)
-):
-    decision = decision.lower()
-
-    if decision not in ["approve", "reject"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Decision must be approve or reject"
-        )
-
-    token_hash = hash_approval_token(token)
-
-    invitation = db.query(GroupInvitation).filter(
-        GroupInvitation.parent_approval_token_hash == token_hash
-    ).with_for_update().first()
-
-    if not invitation:
-        raise HTTPException(
-            status_code=404,
-            detail="Invalid approval link"
-        )
-
-    try:
-        if invitation.parent_approval_status != "pending":
-            raise HTTPException(
-                status_code=400,
-                detail="Approval link already used"
-            )
-
-        if not invitation.parent_approval_expires_at:
-            raise HTTPException(
-                status_code=400,
-                detail="Approval expiry is missing"
-            )
-
-        if is_token_expired(invitation.parent_approval_expires_at):
-            raise HTTPException(
-                status_code=400,
-                detail="Approval link has expired"
-            )
-
-        if invitation.invitation_status != "pending":
-            raise HTTPException(
-                status_code=400,
-                detail="Invitation is no longer pending"
-            )
-
-        if decision == "approve":
-            invitation.parent_approval_status = "approved"
-            invitation.parent_approved_at = datetime.utcnow()
-            message = "Parent approved successfully."
-
-        else:
-            invitation.parent_approval_status = "rejected"
-            invitation.invitation_status = "rejected"
-            message = "Parent rejected the invitation."
-
-        invitation.parent_approval_token_hash = None
-        invitation.parent_approval_expires_at = None
-
-        db.commit()
-
-        return {"message": message}
-
-    except HTTPException:
-        db.rollback()
-        raise
-
-    except Exception:
-        db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to process parent approval"
-        )
-
-
-# Registered parent's approval endpoint.
+# POST: Registered parent's approval endpoint with JWT.
 @router.post(
-    "/parent-approval-requests/{invitation_id}/{parent_user_id}"
+    "/parent-approval-requests/{invitation_id}"
 )
 def registered_parent_approval(
     invitation_id: int,
-    parent_user_id: int,
     decision: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
+    parent_user_id = current_user["user_id"]
     decision = decision.lower()
 
     if decision not in ["approve", "reject"]:

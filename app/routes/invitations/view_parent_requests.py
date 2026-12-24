@@ -1,21 +1,34 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from database import get_db
+from app.core.auth import get_current_user
 from app.models.group import GroupInvitation, Group
+
 
 router = APIRouter(tags=["Parent Approval"])
 
 
-@router.get("/parent-approval-requests/{parent_user_id}")
+# ==========================================
+# VIEW PARENT APPROVAL REQUESTS
+# Only the authenticated parent can view
+# their own pending approval requests
+# ==========================================
+
+@router.get("/parent-approval-requests")
 def view_parent_requests(
-    parent_user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
+    parent_user_id = current_user["user_id"]
+
     requests = (
         db.query(GroupInvitation, Group.group_name)
-        .join(Group, GroupInvitation.group_id == Group.group_id)
+        .join(
+            Group,
+            GroupInvitation.group_id == Group.group_id
+        )
         .filter(
             GroupInvitation.parent_user_id == parent_user_id,
             GroupInvitation.parent_approval_status == "pending",

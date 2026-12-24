@@ -15,7 +15,7 @@ def send_parent_approval_email(parent_email, group_name, approval_token):
     if not gmail_address or not gmail_password:
         raise ValueError("Gmail credentials are missing in .env")
 
-    base_url = "http://127.0.0.1:8000"
+    base_url = "http://127.0.0.1:8005"
     encoded_token = quote(approval_token, safe="")
 
     approve_link = (

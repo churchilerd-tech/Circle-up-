@@ -4,19 +4,20 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from app.models.group import Group, GroupMember
-
+from app.core.auth import get_current_user
 router = APIRouter()
 
 
-@router.get("/view-group/{group_id}/{user_id}")
+@router.get("/view-group/{group_id}")
 def view_group_details(
     group_id: int,
-    user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
 
     try:
         # Get group details
+        user_id = current_user["user_id"]
         group = db.query(Group).filter(
             Group.group_id == group_id
         ).first()

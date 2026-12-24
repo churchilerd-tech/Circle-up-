@@ -4,17 +4,17 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from app.models.group import Group, GroupMember
-
+from app.core.auth import get_current_user
 router = APIRouter()
 
-
-@router.delete("/delete-group/{group_id}/{user_id}")
+@router.delete("/delete-group/{group_id}")
 def delete_group(
     group_id: int,
-    user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
     try:
+        user_id = current_user["user_id"]
         # 1. Check whether the group exists
         group = db.query(Group).filter(
             Group.group_id == group_id

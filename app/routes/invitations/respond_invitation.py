@@ -5,17 +5,20 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database import get_db
+from app.core.auth import get_current_user
 from app.models.group import GroupInvitation, GroupMember
 
 router = APIRouter(tags=["Invitation Responses"])
 
 
-@router.post("/invitations/{invitation_id}/accept/{user_id}")
+@router.post("/invitations/{invitation_id}/accept")
 def accept_invitation(
     invitation_id: int,
-    user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
+    user_id = current_user["user_id"]
+
     invitation = db.query(GroupInvitation).filter(
         GroupInvitation.invitation_id == invitation_id
     ).with_for_update().first()
@@ -73,12 +76,14 @@ def accept_invitation(
         raise HTTPException(500, "Failed to accept invitation")
 
 
-@router.post("/invitations/{invitation_id}/decline/{user_id}")
+@router.post("/invitations/{invitation_id}/decline")
 def decline_invitation(
     invitation_id: int,
-    user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
 ):
+    user_id = current_user["user_id"]
+
     invitation = db.query(GroupInvitation).filter(
         GroupInvitation.invitation_id == invitation_id
     ).with_for_update().first()
@@ -92,9 +97,14 @@ def decline_invitation(
     if invitation.invitation_status != "pending":
         raise HTTPException(400, "Invitation is no longer pending")
 
-    invitation.invitation_status = "declined"
-    invitation.responded_at = datetime.utcnow()
+    try:
+        invitation.invitation_status = "declined"
+        invitation.responded_at = datetime.utcnow()
 
-    db.commit()
+        db.commit()
 
-    return {"message": "Invitation declined successfully"}
+        return {"message": "Invitation declined successfully"}
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(500, "Failed to decline invitation")
