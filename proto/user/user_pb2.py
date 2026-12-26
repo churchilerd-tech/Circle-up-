@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15proto/user/user.proto\x12\x10\x63ircleup.user.v1\"~\n\x04User\x12\x0f\n\x07user_id\x18\x01 \x01(\t\x12\x10\n\x08username\x18\x02 \x01(\t\x12\r\n\x05\x65mail\x18\x03 \x01(\t\x12\x0b\n\x03\x64ob\x18\x04 \x01(\t\x12\x0b\n\x03\x61ge\x18\x05 \x01(\x05\x12\x19\n\x0cparent_email\x18\x06 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_parent_email\"%\n\x12GetUserByIdRequest\x12\x0f\n\x07user_id\x18\x01 \x01(\t\"&\n\x15GetUserByEmailRequest\x12\r\n\x05\x65mail\x18\x01 \x01(\t\"4\n\x0cUserResponse\x12$\n\x04user\x18\x01 \x01(\x0b\x32\x16.circleup.user.v1.User\"J\n\x16\x43heckUserExistsRequest\x12\x11\n\x07user_id\x18\x01 \x01(\tH\x00\x12\x0f\n\x05\x65mail\x18\x02 \x01(\tH\x00\x42\x0c\n\nidentifier\")\n\x17\x43heckUserExistsResponse\x12\x0e\n\x06\x65xists\x18\x01 \x01(\x08\"(\n\x14GetUsersByIdsRequest\x12\x10\n\x08user_ids\x18\x01 \x03(\t\">\n\x15GetUsersByIdsResponse\x12%\n\x05users\x18\x01 \x03(\x0b\x32\x16.circleup.user.v1.User2\x87\x03\n\x0bUserService\x12S\n\x0bGetUserById\x12$.circleup.user.v1.GetUserByIdRequest\x1a\x1e.circleup.user.v1.UserResponse\x12Y\n\x0eGetUserByEmail\x12\'.circleup.user.v1.GetUserByEmailRequest\x1a\x1e.circleup.user.v1.UserResponse\x12\x66\n\x0f\x43heckUserExists\x12(.circleup.user.v1.CheckUserExistsRequest\x1a).circleup.user.v1.CheckUserExistsResponse\x12`\n\rGetUsersByIds\x12&.circleup.user.v1.GetUsersByIdsRequest\x1a\'.circleup.user.v1.GetUsersByIdsResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15proto/user/user.proto\x12\x10\x63ircleup.user.v1\"~\n\x04User\x12\x0f\n\x07user_id\x18\x01 \x01(\t\x12\x10\n\x08username\x18\x02 \x01(\t\x12\r\n\x05\x65mail\x18\x03 \x01(\t\x12\x0b\n\x03\x64ob\x18\x04 \x01(\t\x12\x0b\n\x03\x61ge\x18\x05 \x01(\x05\x12\x19\n\x0cparent_email\x18\x06 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_parent_email\"%\n\x12GetUserByIdRequest\x12\x0f\n\x07user_id\x18\x01 \x01(\t\"&\n\x15GetUserByEmailRequest\x12\r\n\x05\x65mail\x18\x01 \x01(\t\"4\n\x0cUserResponse\x12$\n\x04user\x18\x01 \x01(\x0b\x32\x16.circleup.user.v1.User\"J\n\x16\x43heckUserExistsRequest\x12\x11\n\x07user_id\x18\x01 \x01(\tH\x00\x12\x0f\n\x05\x65mail\x18\x02 \x01(\tH\x00\x42\x0c\n\nidentifier\")\n\x17\x43heckUserExistsResponse\x12\x0e\n\x06\x65xists\x18\x01 \x01(\x08\"(\n\x14GetUsersByIdsRequest\x12\x10\n\x08user_ids\x18\x01 \x03(\t\">\n\x15GetUsersByIdsResponse\x12%\n\x05users\x18\x01 \x03(\x0b\x32\x16.circleup.user.v1.User\"N\n\x1b\x43heckTokenRevocationRequest\x12\x0b\n\x03jti\x18\x01 \x01(\t\x12\x0b\n\x03sub\x18\x02 \x01(\t\x12\x15\n\rtoken_version\x18\x03 \x01(\x03\"-\n\x1c\x43heckTokenRevocationResponse\x12\r\n\x05valid\x18\x01 \x01(\x08\x32\xfe\x03\n\x0bUserService\x12S\n\x0bGetUserById\x12$.circleup.user.v1.GetUserByIdRequest\x1a\x1e.circleup.user.v1.UserResponse\x12Y\n\x0eGetUserByEmail\x12\'.circleup.user.v1.GetUserByEmailRequest\x1a\x1e.circleup.user.v1.UserResponse\x12\x66\n\x0f\x43heckUserExists\x12(.circleup.user.v1.CheckUserExistsRequest\x1a).circleup.user.v1.CheckUserExistsResponse\x12`\n\rGetUsersByIds\x12&.circleup.user.v1.GetUsersByIdsRequest\x1a\'.circleup.user.v1.GetUsersByIdsResponse\x12u\n\x14\x43heckTokenRevocation\x12-.circleup.user.v1.CheckTokenRevocationRequest\x1a..circleup.user.v1.CheckTokenRevocationResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -47,6 +47,10 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_GETUSERSBYIDSREQUEST']._serialized_end=463
   _globals['_GETUSERSBYIDSRESPONSE']._serialized_start=465
   _globals['_GETUSERSBYIDSRESPONSE']._serialized_end=527
-  _globals['_USERSERVICE']._serialized_start=530
-  _globals['_USERSERVICE']._serialized_end=921
+  _globals['_CHECKTOKENREVOCATIONREQUEST']._serialized_start=529
+  _globals['_CHECKTOKENREVOCATIONREQUEST']._serialized_end=607
+  _globals['_CHECKTOKENREVOCATIONRESPONSE']._serialized_start=609
+  _globals['_CHECKTOKENREVOCATIONRESPONSE']._serialized_end=654
+  _globals['_USERSERVICE']._serialized_start=657
+  _globals['_USERSERVICE']._serialized_end=1167
 # @@protoc_insertion_point(module_scope)

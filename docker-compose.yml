@@ -1,0 +1,77 @@
+services:
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    env_file:
+      - ./user-service/.env
+    environment:
+      RUNNING_IN_DOCKER: "true"
+      GRPC_ENABLED: "true"
+      GRPC_BIND_ADDRESS: "0.0.0.0:50051"
+      GRPC_SERVER_CERT_PATH: /run/secrets/user-server-cert
+      GRPC_SERVER_KEY_PATH: /run/secrets/user-server-key
+      GRPC_ROOT_CA_PATH: /run/secrets/root-ca-cert
+      JWT_PRIVATE_KEY_PATH: /app/user-service/keys/private.pem
+      JWT_PUBLIC_KEY_PATH: /app/user-service/keys/public.pem
+    expose:
+      - "8000"
+      - "50051"
+    secrets:
+      - source: user-jwt-private-key
+        target: /app/user-service/keys/private.pem
+      - source: user-jwt-public-key
+        target: /app/user-service/keys/public.pem
+      - source: root-ca-cert
+        target: /run/secrets/root-ca-cert
+      - source: user-server-cert
+        target: /run/secrets/user-server-cert
+      - source: user-server-key
+        target: /run/secrets/user-server-key
+    networks:
+      - circleup-internal
+
+  collaboration-service:
+    build:
+      context: .
+      dockerfile: services/collaboration-service/Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for Collaboration Service}
+      USER_SERVICE_GRPC_TARGET: user-service:50051
+      GRPC_CLIENT_CERT_PATH: /run/secrets/collaboration-client-cert
+      GRPC_CLIENT_KEY_PATH: /run/secrets/collaboration-client-key
+      GRPC_ROOT_CA_PATH: /run/secrets/root-ca-cert
+    expose:
+      - "8000"
+    secrets:
+      - source: root-ca-cert
+        target: /run/secrets/root-ca-cert
+      - source: collaboration-client-cert
+        target: /run/secrets/collaboration-client-cert
+      - source: collaboration-client-key
+        target: /run/secrets/collaboration-client-key
+    networks:
+      - circleup-internal
+    depends_on:
+      - user-service
+
+networks:
+  circleup-internal:
+    name: circleup-internal
+    driver: bridge
+
+secrets:
+  user-jwt-private-key:
+    file: ${CIRCLEUP_JWT_PRIVATE_KEY_FILE:-C:/ProgramData/CircleUp/jwt/private.pem}
+  user-jwt-public-key:
+    file: ${CIRCLEUP_JWT_PUBLIC_KEY_FILE:-C:/ProgramData/CircleUp/jwt/public.pem}
+  root-ca-cert:
+    file: ${CIRCLEUP_ROOT_CA_CERT_FILE:-C:/ProgramData/CircleUp/pki/root-ca.crt}
+  user-server-cert:
+    file: ${CIRCLEUP_USER_SERVER_CERT_FILE:-C:/ProgramData/CircleUp/pki/services/user-service/server.crt}
+  user-server-key:
+    file: ${CIRCLEUP_USER_SERVER_KEY_FILE:-C:/ProgramData/CircleUp/pki/services/user-service/server.key}
+  collaboration-client-cert:
+    file: ${CIRCLEUP_COLLAB_CLIENT_CERT_FILE:-C:/ProgramData/CircleUp/pki/services/collaboration-service/client.crt}
+  collaboration-client-key:
+    file: ${CIRCLEUP_COLLAB_CLIENT_KEY_FILE:-C:/ProgramData/CircleUp/pki/services/collaboration-service/client.key}

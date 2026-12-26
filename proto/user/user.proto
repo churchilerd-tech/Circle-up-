@@ -3,18 +3,12 @@ syntax = "proto3";
 package circleup.user.v1;
 
 service UserService {
-
-    rpc GetUserById(GetUserByIdRequest)
-        returns (UserResponse);
-
-    rpc GetUserByEmail(GetUserByEmailRequest)
-        returns (UserResponse);
-
-    rpc CheckUserExists(CheckUserExistsRequest)
-        returns (CheckUserExistsResponse);
-
-    rpc GetUsersByIds(GetUsersByIdsRequest)
-        returns (GetUsersByIdsResponse);
+    rpc GetUserById(GetUserByIdRequest) returns (UserResponse);
+    rpc GetUserByEmail(GetUserByEmailRequest) returns (UserResponse);
+    rpc CheckUserExists(CheckUserExistsRequest) returns (CheckUserExistsResponse);
+    rpc GetUsersByIds(GetUsersByIdsRequest) returns (GetUsersByIdsResponse);
+    rpc CheckTokenRevocation(CheckTokenRevocationRequest)
+        returns (CheckTokenRevocationResponse);
 }
 
 message User {
@@ -55,4 +49,14 @@ message GetUsersByIdsRequest {
 
 message GetUsersByIdsResponse {
     repeated User users = 1;
+}
+
+message CheckTokenRevocationRequest {
+    string jti = 1;
+    string sub = 2;
+    int64 token_version = 3;
+}
+
+message CheckTokenRevocationResponse {
+    bool valid = 1;
 }

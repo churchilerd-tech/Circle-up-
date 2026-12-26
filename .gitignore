@@ -1,4 +1,4 @@
-# Python
+# Python cache
 __pycache__/
 *.py[cod]
 *.pyd
@@ -13,24 +13,31 @@ venv/
 # Environment variables and secrets
 .env
 .env.*
+!.env.example
 
-# Certificates and private keys
+# Private keys and certificates
 *.key
 *.pem
 *.p12
 *.pfx
+*.pk8
+*.p8
+*.jks
+*.keystore
+*.crt
+*.cer
+*.cert
+*.csr
+*.der
+
+# Certificate directories
+certs/
+
+# Allow public JWT verification keys
+!**/public_key.pem
 
 # IDE and operating system
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-
-# Certificate directories
-certs/
-
-# Allow sample environment files
-!.env.example
-
-# Allow public JWT verification keys
-!**/public_key.pem
