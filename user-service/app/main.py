@@ -2,6 +2,7 @@ import secrets
 import os
 import smtplib
 from datetime import datetime, timezone, timedelta, date
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -73,6 +74,24 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"]
 )
+
+
+def build_verification_link(frontend_url: str, token: str) -> str:
+    parsed_url = urlsplit(frontend_url)
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed_url.query, keep_blank_values=True)
+        if key != "token"
+    ]
+    query.append(("token", token))
+
+    return urlunsplit((
+        parsed_url.scheme,
+        parsed_url.netloc,
+        parsed_url.path,
+        urlencode(query),
+        parsed_url.fragment,
+    ))
 
 
 # HTTP Bearer authentication
@@ -325,8 +344,9 @@ def register_user(
         if not frontend_verify_url:
             raise RuntimeError("FRONTEND_VERIFY_URL is not configured")
 
-        verification_link = (
-            f"{frontend_verify_url}?token={verification_token}"
+        verification_link = build_verification_link(
+            frontend_verify_url,
+            verification_token
         )
         send_email_verification_email(
             new_user.email,
@@ -530,8 +550,9 @@ def resend_verification(
             detail="Email verification is not configured"
         )
 
-    verification_link = (
-        f"{frontend_verify_url}?token={verification_token}"
+    verification_link = build_verification_link(
+        frontend_verify_url,
+        verification_token
     )
 
     try:

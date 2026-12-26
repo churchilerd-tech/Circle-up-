@@ -44,6 +44,17 @@ class FakeSession:
 
 
 class EmailVerificationEndpointTests(unittest.TestCase):
+    def test_verification_link_preserves_hash_route_and_adds_query_token(self):
+        link = main.build_verification_link(
+            "http://localhost:5173/#status-page",
+            "token value",
+        )
+
+        self.assertEqual(
+            link,
+            "http://localhost:5173/?token=token+value#status-page",
+        )
+
     @patch.dict(os.environ, {"FRONTEND_VERIFY_URL": "https://example.test/verify"})
     @patch("app.main.send_email_verification_email")
     def test_successful_registration_starts_unverified(self, send_email):
