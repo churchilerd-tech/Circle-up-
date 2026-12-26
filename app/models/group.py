@@ -1,5 +1,17 @@
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, UniqueConstraint, text
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Text,
+    DateTime,
+    ForeignKey,
+    UniqueConstraint,
+    CheckConstraint,
+    Boolean,
+    text
+)
+
 from database import Base
 
 
@@ -22,23 +34,22 @@ class GroupMember(Base):
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+
     group_id = Column(
         Integer,
         ForeignKey("groups.group_id", ondelete="CASCADE"),
         nullable=False
     )
+
     user_id = Column(Integer, nullable=False)
     role = Column(String(20), server_default=text("'member'"))
     joined_at = Column(DateTime, server_default=text("CURRENT_TIMESTAMP"))
 
+
 class GroupInvitation(Base):
     __tablename__ = "group_invitations"
 
-    invitation_id = Column(
-        Integer,
-        primary_key=True,
-        autoincrement=True
-    )
+    invitation_id = Column(Integer, primary_key=True, autoincrement=True)
 
     group_id = Column(
         Integer,
@@ -52,6 +63,7 @@ class GroupInvitation(Base):
 
     parent_email = Column(String(255), nullable=True)
     parent_user_id = Column(Integer, nullable=True)
+
     invitation_status = Column(
         String(20),
         nullable=False,
@@ -79,3 +91,25 @@ class GroupInvitation(Base):
         DateTime,
         server_default=text("CURRENT_TIMESTAMP")
     )
+
+
+class GroupSettings(Base):
+    __tablename__ = "group_settings"
+
+    __table_args__ = (
+        UniqueConstraint("group_id"),
+        CheckConstraint("max_members >= 1 AND max_members <= 50"),
+    )
+
+    settings_id = Column(Integer, primary_key=True, autoincrement=True)
+
+    group_id = Column(
+        Integer,
+        ForeignKey("groups.group_id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    max_members = Column(Integer, nullable=False)
+    allow_member_invites = Column(Boolean, nullable=False)
+    allow_member_leave = Column(Boolean, nullable=False)
+    allow_member_edit_details = Column(Boolean, nullable=False)

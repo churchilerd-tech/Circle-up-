@@ -6,8 +6,6 @@ from database import get_db
 from app.models.group import Group, GroupMember
 from app.core.auth import get_current_user
 router = APIRouter()
-
-
 @router.get("/view-group/{group_id}")
 def view_group_details(
     group_id: int,

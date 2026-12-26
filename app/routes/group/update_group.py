@@ -4,8 +4,13 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from database import get_db
-from app.models.group import Group, GroupMember
+from app.models.group import (
+    Group,
+    GroupMember,
+    GroupSettings
+)
 from app.core.auth import get_current_user
+
 router = APIRouter()
 
 
@@ -14,6 +19,10 @@ class UpdateGroup(BaseModel):
     description: str | None = None
     profile_image_url: str | None = None
 
+
+# ==========================================
+# UPDATE GROUP DETAILS
+# ==========================================
 
 @router.put("/update-group/{group_id}")
 def update_group(
@@ -24,6 +33,7 @@ def update_group(
 ):
     try:
         user_id = current_user["user_id"]
+
         # 1. Check whether the group exists
         group = db.query(Group).filter(
             Group.group_id == group_id
@@ -47,8 +57,31 @@ def update_group(
                 detail="Only group members can update group details"
             )
 
-        # 3. Check whether at least one field is provided
-        update_data = group_data.model_dump(exclude_unset=True)
+        # 3. Get group settings
+        settings = db.query(GroupSettings).filter(
+            GroupSettings.group_id == group_id
+        ).first()
+
+        if settings is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Group settings not found"
+            )
+
+        # 4. Check editing permission
+        if (
+            member.role != "owner"
+            and not settings.allow_member_edit_details
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Group members are not allowed to edit group details"
+            )
+
+        # 5. Check whether at least one field is provided
+        update_data = group_data.model_dump(
+            exclude_unset=True
+        )
 
         if not update_data:
             raise HTTPException(
@@ -56,11 +89,11 @@ def update_group(
                 detail="Provide at least one field to update"
             )
 
-        # 4. Update the provided fields
+        # 6. Update the provided fields
         for field, value in update_data.items():
             setattr(group, field, value)
 
-        # 5. Save changes
+        # 7. Save changes
         db.commit()
         db.refresh(group)
 
@@ -73,6 +106,7 @@ def update_group(
         }
 
     except HTTPException:
+        db.rollback()
         raise
 
     except Exception as e:

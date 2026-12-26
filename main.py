@@ -20,6 +20,8 @@ from app.routes.invitations.parent_approval import router as parent_approval_rou
 from app.routes.invitations.respond_invitation import router as respond_invitation_router
 from app.routes.invitations.view_received_invitations import router as received_invitations_router
 from app.routes.invitations.view_parent_requests import router as parent_requests_router
+from app.routes.group.group_settings import router as group_settings_router
+
 
 app = FastAPI(
     title="CircleUp Group Management Service",
@@ -46,7 +48,7 @@ app.include_router(parent_approval_router)
 app.include_router(respond_invitation_router)
 app.include_router(received_invitations_router)
 app.include_router(parent_requests_router)
-
+app.include_router(group_settings_router)
 
 @app.get("/")
 def home():

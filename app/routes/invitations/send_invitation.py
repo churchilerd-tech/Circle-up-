@@ -7,8 +7,17 @@ from sqlalchemy.orm import Session
 from database import get_db
 from app.core.auth import get_current_user
 
-from app.models.group import Group, GroupMember, GroupInvitation
-from app.schemas.group import InvitationCreate, InvitationResponse
+from app.models.group import (
+    Group,
+    GroupMember,
+    GroupInvitation,
+    GroupSettings
+)
+
+from app.schemas.group import (
+    InvitationCreate,
+    InvitationResponse
+)
 
 from app.services.user_lookup import (
     lookup_user_by_email,
@@ -65,7 +74,24 @@ def send_invitation(
             detail="Only group members can send invitations"
         )
 
-    # 3. Look up invited user
+    # 3. Check group invitation settings
+    settings = db.query(GroupSettings).filter(
+        GroupSettings.group_id == invitation.group_id
+    ).first()
+
+    if not settings:
+        raise HTTPException(
+            status_code=404,
+            detail="Group settings not found"
+        )
+
+    if not settings.allow_member_invites:
+        raise HTTPException(
+            status_code=403,
+            detail="Group members are not allowed to send invitations"
+        )
+
+    # 4. Look up invited user
     user = lookup_user_by_email(
         str(invitation.invitee_email)
     )
@@ -81,14 +107,14 @@ def send_invitation(
     age = user["age"]
     parent_email = user["parent_email"]
 
-    # 4. Prevent inviting yourself
+    # 5. Prevent inviting yourself
     if invitee_id == user_id:
         raise HTTPException(
             status_code=400,
             detail="You cannot invite yourself"
         )
 
-    # 5. Check existing membership
+    # 6. Check existing membership
     existing_member = db.query(GroupMember).filter(
         GroupMember.group_id == invitation.group_id,
         GroupMember.user_id == invitee_id
@@ -100,7 +126,7 @@ def send_invitation(
             detail="User is already a group member"
         )
 
-    # 6. Check existing pending invitation
+    # 7. Check existing pending invitation
     existing_invitation = db.query(GroupInvitation).filter(
         GroupInvitation.group_id == invitation.group_id,
         GroupInvitation.invitee_user_id == invitee_id,
@@ -113,7 +139,7 @@ def send_invitation(
             detail="An invitation is already pending for this user"
         )
 
-    # 7. Parent approval details
+    # 8. Parent approval details
     parent_user_id = None
     parent_token = None
     parent_token_hash = None
@@ -147,7 +173,7 @@ def send_invitation(
         parent_email = None
         parent_approval_status = "not_required"
 
-    # 8. Create invitation
+    # 9. Create invitation
     new_invitation = GroupInvitation(
         group_id=invitation.group_id,
         invited_by_user_id=user_id,
@@ -178,7 +204,7 @@ def send_invitation(
             detail="Failed to create invitation"
         )
 
-    # 9. Send email to unregistered parent
+    # 10. Send email to unregistered parent
     if age < 18 and parent_user_id is None:
 
         try:
