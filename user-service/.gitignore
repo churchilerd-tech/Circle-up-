@@ -13,3 +13,4 @@ __pycache__/
 
 # RSA private key
 keys/private.pem
+keys/public_old.pem
