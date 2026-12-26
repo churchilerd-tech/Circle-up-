@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 const statusContent = {
   success: {
     heading: "You're all set",
@@ -27,10 +29,17 @@ export default function StatusPage({
   message,
   actionLabel = "Continue",
   onAction,
+  focusHeading = false,
 }) {
   const content = statusContent[state] || statusContent.success;
   const statusHeading = heading || content.heading;
   const statusMessage = message || content.message;
+  const urgentStatus = state === "error" || state === "expired";
+  const headingRef = useRef(null);
+
+  useEffect(() => {
+    if (focusHeading) headingRef.current?.focus();
+  }, [focusHeading]);
 
   return (
     <main className={`status-page status-page--${state}`}>
@@ -46,8 +55,20 @@ export default function StatusPage({
         >
           {content.icon}
         </div>
-        <h1 id="status-heading">{statusHeading}</h1>
-        <p className="status-message">{statusMessage}</p>
+        <div
+          role={urgentStatus ? "alert" : "status"}
+          aria-live={urgentStatus ? "assertive" : "polite"}
+          aria-atomic="true"
+        >
+          <h1
+            id="status-heading"
+            ref={headingRef}
+            tabIndex={focusHeading ? -1 : undefined}
+          >
+            {statusHeading}
+          </h1>
+          <p className="status-message">{statusMessage}</p>
+        </div>
         {onAction && (
           <button className="status-primary-button" type="button" onClick={onAction}>
             {actionLabel}

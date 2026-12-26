@@ -1,7 +1,7 @@
 import { currentUser } from "../data/mockData";
 
 const profileStorageKey = "circleup.profile";
-const profileBaseUrl = (import.meta.env.VITE_USER_SERVICE_URL || "http://127.0.0.1:9080/users").replace(/\/$/, "");
+const profileBaseUrl = (import.meta.env.VITE_USER_SERVICE_URL || "/user-service").replace(/\/$/, "");
 const useMockProfile = import.meta.env.VITE_PROFILE_API_MODE === "mock";
 
 function normalizeProfile(response) {

@@ -13,7 +13,11 @@ export default function StatusPagePreview() {
 
   return (
     <div className="status-preview">
-      <div className="status-preview-controls" aria-label="Status page preview">
+      <div
+        className="status-preview-controls"
+        role="group"
+        aria-label="Status page preview"
+      >
         {previewStates.map((item) => (
           <button
             key={item.id}

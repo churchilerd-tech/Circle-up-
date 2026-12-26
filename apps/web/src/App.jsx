@@ -3,6 +3,7 @@ import "./App.css";
 import Dashboard from "./Dashboard";
 import { LanguageSetup, Tutorial } from "./components/Onboarding";
 import PasswordResetFlow from "./pages/PasswordResetPages";
+import EmailVerificationPage from "./pages/EmailVerificationPage";
 import StatusPagePreview from "./pages/StatusPagePreview";
 
 const passwordResetPages = new Set([
@@ -13,7 +14,23 @@ const passwordResetPages = new Set([
 ]);
 
 function hashPage() {
-  return window.location.hash.slice(1);
+  return window.location.hash.slice(1).split("?", 1)[0];
+}
+
+function verificationTokenFromLocation() {
+  const searchParams = new URLSearchParams(window.location.search);
+  if (searchParams.has("token")) {
+    return searchParams.get("token") || "";
+  }
+
+  const hash = window.location.hash.slice(1);
+  const queryIndex = hash.indexOf("?");
+  if (queryIndex === -1) return null;
+
+  const fragmentParams = new URLSearchParams(hash.slice(queryIndex + 1));
+  return fragmentParams.has("token")
+    ? fragmentParams.get("token") || ""
+    : null;
 }
 
 function IntroScreen({ launching, onStart }) {
@@ -168,6 +185,7 @@ function App() {
   const [showIntro, setShowIntro] = useState(() => !window.localStorage.getItem("circleup.loggedIn"));
   const [launching, setLaunching] = useState(false);
   const [flow, setFlow] = useState("");
+  const [hashRevision, setHashRevision] = useState(0);
 
   const [page, setPage] = useState(() => {
     const currentHash = hashPage();
@@ -189,6 +207,7 @@ function App() {
   useEffect(() => {
     function updatePageFromHash() {
       const currentHash = hashPage();
+      setHashRevision((revision) => revision + 1);
 
       if (currentHash === "status-page") {
         setPage("status-page");
@@ -241,7 +260,7 @@ function App() {
     }, reducedMotion ? 120 : 2200);
   }
 
-  if (showIntro) {
+  if (showIntro && page !== "status-page") {
     return <IntroScreen launching={launching} onStart={startIntro} />;
   }
 
@@ -269,7 +288,13 @@ function App() {
   }
 
   if (page === "signup") return <SignupPage />;
-  if (page === "status-page") return <StatusPagePreview />;
+  if (page === "status-page") {
+    const token = verificationTokenFromLocation();
+    if (token !== null) {
+      return <EmailVerificationPage key={hashRevision} token={token} />;
+    }
+    return <StatusPagePreview key={hashRevision} />;
+  }
   if (passwordResetPages.has(page)) {
     return <PasswordResetFlow page={page} />;
   }
