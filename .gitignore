@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+venv/
+.venv/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Certificates and private keys
+*.key
+*.pem
+*.p12
+*.pfx
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Certificate directories
+certs/
+
+# Allow sample environment files
+!.env.example
+
+# Allow public JWT verification keys
+!**/public_key.pem

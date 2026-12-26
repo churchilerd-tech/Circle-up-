@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package circleup.user.v1;
+
+service UserService {
+
+    rpc GetUserById(GetUserByIdRequest)
+        returns (UserResponse);
+
+    rpc GetUserByEmail(GetUserByEmailRequest)
+        returns (UserResponse);
+
+    rpc CheckUserExists(CheckUserExistsRequest)
+        returns (CheckUserExistsResponse);
+
+    rpc GetUsersByIds(GetUsersByIdsRequest)
+        returns (GetUsersByIdsResponse);
+}
+
+message User {
+    string user_id = 1;
+    string username = 2;
+    string email = 3;
+    string dob = 4;
+    int32 age = 5;
+    optional string parent_email = 6;
+}
+
+message GetUserByIdRequest {
+    string user_id = 1;
+}
+
+message GetUserByEmailRequest {
+    string email = 1;
+}
+
+message UserResponse {
+    User user = 1;
+}
+
+message CheckUserExistsRequest {
+    oneof identifier {
+        string user_id = 1;
+        string email = 2;
+    }
+}
+
+message CheckUserExistsResponse {
+    bool exists = 1;
+}
+
+message GetUsersByIdsRequest {
+    repeated string user_ids = 1;
+}
+
+message GetUsersByIdsResponse {
+    repeated User users = 1;
+}

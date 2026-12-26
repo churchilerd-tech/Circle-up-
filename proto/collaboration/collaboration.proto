@@ -1,0 +1,270 @@
+syntax = "proto3";
+
+package circleup.collaboration.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service CollaborationService {
+
+    // Expense operations
+    rpc CreateExpense(CreateExpenseRequest) returns (ExpenseResponse);
+    rpc GetGroupExpenses(GetGroupExpensesRequest) returns (ExpensesResponse);
+    rpc GetExpense(GetExpenseRequest) returns (ExpenseResponse);
+    rpc UpdateExpense(UpdateExpenseRequest) returns (ExpenseResponse);
+    rpc DeleteExpense(DeleteExpenseRequest) returns (OperationResponse);
+
+    // Expense split operations
+    rpc CreateExpenseSplits(CreateExpenseSplitsRequest) returns (SplitsResponse);
+    rpc GetExpenseSplits(GetExpenseSplitsRequest) returns (SplitsResponse);
+    rpc MarkSplitPaid(MarkSplitPaidRequest) returns (OperationResponse);
+
+    // Balance and settlement operations
+    rpc GetGroupBalances(GetGroupBalancesRequest) returns (BalancesResponse);
+    rpc CreateSettlement(CreateSettlementRequest) returns (SettlementResponse);
+    rpc GetGroupSettlements(GetGroupSettlementsRequest) returns (SettlementsResponse);
+
+    // Event operations
+    rpc CreateEvent(CreateEventRequest) returns (EventResponse);
+    rpc GetGroupEvents(GetGroupEventsRequest) returns (EventsResponse);
+    rpc GetEvent(GetEventRequest) returns (EventResponse);
+    rpc UpdateEvent(UpdateEventRequest) returns (EventResponse);
+    rpc DeleteEvent(DeleteEventRequest) returns (OperationResponse);
+
+    // Event participant operations
+    rpc JoinEvent(JoinEventRequest) returns (OperationResponse);
+    rpc CancelEventParticipation(CancelEventParticipationRequest) returns (OperationResponse);
+    rpc GetEventParticipants(GetEventParticipantsRequest) returns (ParticipantsResponse);
+    rpc UpdateEventRSVP(UpdateEventRSVPRequest) returns (OperationResponse);
+}
+
+// Common response
+message OperationResponse {
+    bool success = 1;
+    string message = 2;
+}
+
+// -------------------- EXPENSES --------------------
+
+message Expense {
+    int64 expense_id = 1;
+    int64 group_id = 2;
+    string paid_by = 3;
+    string title = 4;
+    double amount = 5;
+    string description = 6;
+    google.protobuf.Timestamp created_at = 7;
+}
+
+message CreateExpenseRequest {
+    int64 group_id = 1;
+    string actor_user_id = 2;
+    string paid_by = 3;
+    string title = 4;
+    double amount = 5;
+    string description = 6;
+}
+
+message GetGroupExpensesRequest {
+    int64 group_id = 1;
+    string actor_user_id = 2;
+}
+
+message GetExpenseRequest {
+    int64 expense_id = 1;
+    string actor_user_id = 2;
+}
+
+message UpdateExpenseRequest {
+    int64 expense_id = 1;
+    string actor_user_id = 2;
+    optional string title = 3;
+    optional double amount = 4;
+    optional string description = 5;
+}
+
+message DeleteExpenseRequest {
+    int64 expense_id = 1;
+    string actor_user_id = 2;
+}
+
+message ExpenseResponse {
+    Expense expense = 1;
+}
+
+message ExpensesResponse {
+    repeated Expense expenses = 1;
+}
+
+// -------------------- EXPENSE SPLITS --------------------
+
+message ExpenseSplit {
+    int64 split_id = 1;
+    int64 expense_id = 2;
+    string user_id = 3;
+    double amount = 4;
+    bool is_paid = 5;
+}
+
+message SplitInput {
+    string user_id = 1;
+    double amount = 2;
+}
+
+message CreateExpenseSplitsRequest {
+    int64 expense_id = 1;
+    string actor_user_id = 2;
+    repeated SplitInput splits = 3;
+}
+
+message GetExpenseSplitsRequest {
+    int64 expense_id = 1;
+    string actor_user_id = 2;
+}
+
+message SplitsResponse {
+    repeated ExpenseSplit splits = 1;
+}
+
+message MarkSplitPaidRequest {
+    int64 expense_id = 1;
+    int64 split_id = 2;
+    string actor_user_id = 3;
+}
+
+// -------------------- BALANCES --------------------
+
+message UserBalance {
+    string user_id = 1;
+    double total_paid = 2;
+    double total_owed = 3;
+    double net_balance = 4;
+}
+
+message GetGroupBalancesRequest {
+    int64 group_id = 1;
+    string actor_user_id = 2;
+}
+
+message BalancesResponse {
+    repeated UserBalance balances = 1;
+}
+
+// -------------------- SETTLEMENTS --------------------
+
+message Settlement {
+    int64 settlement_id = 1;
+    int64 group_id = 2;
+    string from_user = 3;
+    string to_user = 4;
+    double amount = 5;
+    google.protobuf.Timestamp created_at = 6;
+}
+
+message CreateSettlementRequest {
+    int64 group_id = 1;
+    string actor_user_id = 2;
+    string from_user = 3;
+    string to_user = 4;
+    double amount = 5;
+}
+
+message GetGroupSettlementsRequest {
+    int64 group_id = 1;
+    string actor_user_id = 2;
+}
+
+message SettlementResponse {
+    Settlement settlement = 1;
+}
+
+message SettlementsResponse {
+    repeated Settlement settlements = 1;
+}
+
+// -------------------- EVENTS --------------------
+
+message Event {
+    int64 event_id = 1;
+    int64 group_id = 2;
+    string created_by = 3;
+    string title = 4;
+    string description = 5;
+    string location = 6;
+    google.protobuf.Timestamp event_date = 7;
+    google.protobuf.Timestamp created_at = 8;
+}
+
+message CreateEventRequest {
+    int64 group_id = 1;
+    string actor_user_id = 2;
+    string title = 3;
+    string description = 4;
+    string location = 5;
+    google.protobuf.Timestamp event_date = 6;
+}
+
+message GetGroupEventsRequest {
+    int64 group_id = 1;
+    string actor_user_id = 2;
+}
+
+message GetEventRequest {
+    int64 event_id = 1;
+    string actor_user_id = 2;
+}
+
+message UpdateEventRequest {
+    int64 event_id = 1;
+    string actor_user_id = 2;
+    optional string title = 3;
+    optional string description = 4;
+    optional string location = 5;
+    optional google.protobuf.Timestamp event_date = 6;
+}
+
+message DeleteEventRequest {
+    int64 event_id = 1;
+    string actor_user_id = 2;
+}
+
+message EventResponse {
+    Event event = 1;
+}
+
+message EventsResponse {
+    repeated Event events = 1;
+}
+
+// -------------------- EVENT PARTICIPANTS --------------------
+
+message EventParticipant {
+    int64 participant_id = 1;
+    int64 event_id = 2;
+    string user_id = 3;
+    string status = 4;
+}
+
+message JoinEventRequest {
+    int64 event_id = 1;
+    string actor_user_id = 2;
+}
+
+message CancelEventParticipationRequest {
+    int64 event_id = 1;
+    string actor_user_id = 2;
+}
+
+message GetEventParticipantsRequest {
+    int64 event_id = 1;
+    string actor_user_id = 2;
+}
+
+message UpdateEventRSVPRequest {
+    int64 event_id = 1;
+    string actor_user_id = 2;
+    string status = 3;
+}
+
+message ParticipantsResponse {
+    repeated EventParticipant participants = 1;
+}
