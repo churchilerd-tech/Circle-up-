@@ -44,7 +44,30 @@ class FakeSession:
 
 
 class EmailVerificationEndpointTests(unittest.TestCase):
-    def test_verification_link_preserves_hash_route_and_adds_query_token(self):
+    def test_cors_origins_use_only_explicit_configured_origins(self):
+        with patch.dict(os.environ, {"CORS_ORIGINS": "https://app.example.test"}):
+            self.assertEqual(
+                main.configured_cors_origins(),
+                ["https://app.example.test"],
+            )
+
+    def test_cors_origins_reject_wildcard(self):
+        with patch.dict(os.environ, {"CORS_ORIGINS": "https://app.example.test,*"}):
+            with self.assertRaisesRegex(ValueError, "explicit origins"):
+                main.configured_cors_origins()
+
+    def test_verification_routes_keep_get_and_add_post(self):
+        routes = [
+            route
+            for route in main.app.routes
+            if route.path == "/verify-email"
+        ]
+        methods = set().union(*(route.methods for route in routes))
+
+        self.assertIn("GET", methods)
+        self.assertIn("POST", methods)
+
+    def test_verification_link_keeps_token_in_fragment(self):
         link = main.build_verification_link(
             "http://localhost:5173/#status-page",
             "token value",
@@ -52,7 +75,18 @@ class EmailVerificationEndpointTests(unittest.TestCase):
 
         self.assertEqual(
             link,
-            "http://localhost:5173/?token=token+value#status-page",
+            "http://localhost:5173/#status-page?token=token+value",
+        )
+
+    def test_verification_link_moves_existing_query_token_into_fragment(self):
+        link = main.build_verification_link(
+            "https://example.test/?token=old#status-page?tab=verify",
+            "new-token",
+        )
+
+        self.assertEqual(
+            link,
+            "https://example.test/#status-page?tab=verify&token=new-token",
         )
 
     @patch.dict(os.environ, {"FRONTEND_VERIFY_URL": "https://example.test/verify"})
@@ -132,11 +166,43 @@ class EmailVerificationEndpointTests(unittest.TestCase):
         self.assertTrue(db.committed)
         self.assertEqual(response["message"], "Email verified successfully")
 
+    def test_successful_post_verification(self):
+        token = "valid-post-verification-token"
+        current_user = User(
+            verification_token_hash=hash_verification_token(token),
+            verification_token_expires_at=(
+                datetime.now(timezone.utc) + timedelta(hours=1)
+            ),
+            email_verified=False,
+        )
+        db = FakeSession(current_user)
+
+        response = main.verify_email_post(
+            main.EmailVerificationRequest(token=token),
+            db,
+        )
+
+        self.assertTrue(current_user.email_verified)
+        self.assertIsNone(current_user.verification_token_hash)
+        self.assertIsNone(current_user.verification_token_expires_at)
+        self.assertTrue(db.committed)
+        self.assertEqual(response["message"], "Email verified successfully")
+
     def test_invalid_verification_token(self):
         db = FakeSession(None)
 
         with self.assertRaises(HTTPException) as context:
             main.verify_email("invalid-token", db)
+
+        self.assertEqual(context.exception.status_code, 400)
+        self.assertEqual(context.exception.detail, "Invalid verification token")
+
+    def test_invalid_post_verification_token(self):
+        with self.assertRaises(HTTPException) as context:
+            main.verify_email_post(
+                main.EmailVerificationRequest(token="invalid-token"),
+                FakeSession(None),
+            )
 
         self.assertEqual(context.exception.status_code, 400)
         self.assertEqual(context.exception.detail, "Invalid verification token")

@@ -32,6 +32,10 @@ class ResendVerificationRequest(BaseModel):
     email: EmailStr
 
 
+class EmailVerificationRequest(BaseModel):
+    token: str
+
+
 class MessageResponse(BaseModel):
     message: str
 

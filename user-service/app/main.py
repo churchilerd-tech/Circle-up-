@@ -25,6 +25,7 @@ from app.schemas.user import (
     ForgotPassword,
     ResetPassword,
     ResendVerificationRequest,
+    EmailVerificationRequest,
     UserRegistrationResponse,
     MessageResponse,
     UserLookupRequest,
@@ -59,13 +60,25 @@ app = FastAPI(
     root_path="/users"
 )
 
-cors_origins = [
-    origin.strip()
-    for origin in os.getenv("CORS_ORIGINS", "").split(",")
-    if origin.strip()
-]
-if "http://localhost:5173" not in cors_origins:
-    cors_origins.append("http://localhost:5173")
+def configured_cors_origins():
+    if "CORS_ORIGINS" not in os.environ:
+        return [
+            "http://localhost:5173",
+            "http://localhost:5174",
+        ]
+
+    origins = [
+        origin.strip()
+        for origin in os.environ["CORS_ORIGINS"].split(",")
+        if origin.strip()
+    ]
+    if "*" in origins:
+        raise ValueError("CORS_ORIGINS must contain explicit origins, not '*'.")
+
+    return origins
+
+
+cors_origins = configured_cors_origins()
 
 app.add_middleware(
     CORSMiddleware,
@@ -83,14 +96,21 @@ def build_verification_link(frontend_url: str, token: str) -> str:
         for key, value in parse_qsl(parsed_url.query, keep_blank_values=True)
         if key != "token"
     ]
-    query.append(("token", token))
+    route, _, fragment_query = parsed_url.fragment.partition("?")
+    fragment_params = [
+        (key, value)
+        for key, value in parse_qsl(fragment_query, keep_blank_values=True)
+        if key != "token"
+    ]
+    fragment_params.append(("token", token))
+    fragment = f"{route or 'status-page'}?{urlencode(fragment_params)}"
 
     return urlunsplit((
         parsed_url.scheme,
         parsed_url.netloc,
         parsed_url.path,
         urlencode(query),
-        parsed_url.fragment,
+        fragment,
     ))
 
 
@@ -449,18 +469,7 @@ def login_user(
     }
 
 
-@app.get(
-    "/verify-email",
-    response_model=MessageResponse,
-    summary="Verify a user's email address",
-    responses={
-        400: {"description": "Invalid, expired, or already-used verification token"}
-    }
-)
-def verify_email(
-    token: str,
-    db: Session = Depends(get_db)
-):
+def _verify_email_token(token: str, db: Session):
     token_hash = hash_verification_token(token)
     current_user = db.query(user.User).filter(
         user.User.verification_token_hash == token_hash
@@ -490,6 +499,36 @@ def verify_email(
     return {
         "message": "Email verified successfully"
     }
+
+
+@app.get(
+    "/verify-email",
+    response_model=MessageResponse,
+    summary="Verify a user's email address",
+    responses={
+        400: {"description": "Invalid, expired, or already-used verification token"}
+    }
+)
+def verify_email(
+    token: str,
+    db: Session = Depends(get_db)
+):
+    return _verify_email_token(token, db)
+
+
+@app.post(
+    "/verify-email",
+    response_model=MessageResponse,
+    summary="Verify a user's email address without putting the token in the request URL",
+    responses={
+        400: {"description": "Invalid, expired, or already-used verification token"}
+    }
+)
+def verify_email_post(
+    request: EmailVerificationRequest,
+    db: Session = Depends(get_db)
+):
+    return _verify_email_token(request.token, db)
 
 
 @app.post(

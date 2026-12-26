@@ -1,6 +1,12 @@
 # Environment variables
 .env
 **/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+!.env.*.example
+!**/.env.*.example
 
 # Python virtual environments
 venv/
@@ -15,3 +21,4 @@ user-service/keys/private.pem
 
 # APISIX secret configuration
 apisix/config.yaml
+apisix/config.yaml.*
