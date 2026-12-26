@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, DateTime
+from sqlalchemy import Boolean, Column, Integer, String, Date, DateTime
 from sqlalchemy.dialects.postgresql import JSONB
 from datetime import datetime, timezone
 
@@ -18,6 +18,21 @@ class User(Base):
     reset_token_hash = Column(String, nullable=True)
 
     reset_token_expires_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    email_verified = Column(
+        Boolean,
+        nullable=False,
+        default=False
+    )
+    verification_token_hash = Column(String, nullable=True)
+    verification_token_expires_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+    verification_email_sent_at = Column(
         DateTime(timezone=True),
         nullable=True
     )

@@ -13,9 +13,27 @@ class UserResponse(BaseModel):
     id: int
     username: str
     email: EmailStr
+    email_verified: bool = False
 
     class Config:
         from_attributes = True
+
+
+class UserRegistrationResponse(BaseModel):
+    id: int
+    username: str
+    email: EmailStr
+    email_verified: bool = False
+    email_sent: bool
+    message: str
+
+
+class ResendVerificationRequest(BaseModel):
+    email: EmailStr
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 class UserLogin(BaseModel):

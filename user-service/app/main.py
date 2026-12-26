@@ -1,11 +1,14 @@
 import secrets
 import os
+import smtplib
 from datetime import datetime, timezone, timedelta, date
 
 from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from app.utils.email import send_password_reset_email
+from app.utils.email import send_email_verification_email
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -20,24 +23,55 @@ from app.schemas.user import (
     ChangePassword,
     ForgotPassword,
     ResetPassword,
+    ResendVerificationRequest,
+    UserRegistrationResponse,
+    MessageResponse,
     UserLookupRequest,
     UserLookupResponse,
     TokenRevocationRequest,
     TokenRevocationResponse
 )
-from app.utils.security import hash_password, verify_password
+from app.utils.security import (
+    hash_password,
+    verify_password,
+    create_verification_token,
+    hash_verification_token
+)
 from app.utils.jwt import create_access_token, get_token_payload
 
 
 # Create database tables
-Base.metadata.create_all(bind=engine)
+if os.getenv("TESTING") != "true":
+    Base.metadata.create_all(bind=engine)
 
 
 # Initialize FastAPI
 app = FastAPI(
+    title="CircleUp User Service",
+    description=(
+        "User registration, email verification, profile, and "
+        "Bearer-token authentication APIs."
+    ),
+    version="1.0.0",
     docs_url="/docs",
     openapi_url="/openapi.json",
     root_path="/users"
+)
+
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if "http://localhost:5173" not in cors_origins:
+    cors_origins.append("http://localhost:5173")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=os.getenv("CORS_ALLOW_CREDENTIALS", "false").lower() == "true",
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"]
 )
 
 
@@ -212,7 +246,15 @@ def test_database():
 
 # User Registration API
 # User Registration API
-@app.post("/register", response_model=UserResponse)
+@app.post(
+    "/register",
+    response_model=UserRegistrationResponse,
+    summary="Register a new user",
+    responses={
+        400: {"description": "Email already registered or invalid age requirements"},
+        503: {"description": "Email service configuration or delivery failure"}
+    }
+)
 def register_user(
     user_data: UserCreate,
     db: Session = Depends(get_db)
@@ -259,14 +301,57 @@ def register_user(
         email=user_data.email,
         parent_email=user_data.parent_email,
         password=hashed_password,
-        dob=user_data.dob
+        dob=user_data.dob,
+        email_verified=False,
+        privacy={}
     )
+
+    verification_token = create_verification_token()
+    new_user.verification_token_hash = hash_verification_token(
+        verification_token
+    )
+    new_user.verification_token_expires_at = (
+        datetime.now(timezone.utc) + timedelta(hours=24)
+    )
+    new_user.verification_email_sent_at = datetime.now(timezone.utc)
 
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
 
-    return new_user
+    email_sent = True
+    try:
+        frontend_verify_url = os.getenv("FRONTEND_VERIFY_URL")
+        if not frontend_verify_url:
+            raise RuntimeError("FRONTEND_VERIFY_URL is not configured")
+
+        verification_link = (
+            f"{frontend_verify_url}?token={verification_token}"
+        )
+        send_email_verification_email(
+            new_user.email,
+            verification_link
+        )
+    except (RuntimeError, smtplib.SMTPException, OSError):
+        email_sent = False
+
+    message = (
+        "Registration successful. Please verify your email address."
+        if email_sent
+        else (
+            "Registration successful, but the verification email could not "
+            "be sent. Use resend-verification to try again."
+        )
+    )
+
+    return {
+        "id": new_user.id,
+        "username": new_user.username,
+        "email": new_user.email,
+        "email_verified": new_user.email_verified,
+        "email_sent": email_sent,
+        "message": message
+    }
 
 # Internal Registered Email Lookup API
 # Internal Registered Email Lookup API
@@ -325,6 +410,12 @@ def login_user(
             detail="Invalid email or password"
         )
 
+    if not existing_user.email_verified:
+        raise HTTPException(
+            status_code=403,
+            detail="Email verification pending"
+        )
+
     access_token = create_access_token(
         data={
             "sub": str(existing_user.id),
@@ -335,6 +426,127 @@ def login_user(
     return {
         "access_token": access_token,
         "token_type": "bearer"
+    }
+
+
+@app.get(
+    "/verify-email",
+    response_model=MessageResponse,
+    summary="Verify a user's email address",
+    responses={
+        400: {"description": "Invalid, expired, or already-used verification token"}
+    }
+)
+def verify_email(
+    token: str,
+    db: Session = Depends(get_db)
+):
+    token_hash = hash_verification_token(token)
+    current_user = db.query(user.User).filter(
+        user.User.verification_token_hash == token_hash
+    ).first()
+
+    if not current_user:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid verification token"
+        )
+
+    if (
+        current_user.verification_token_expires_at is None
+        or current_user.verification_token_expires_at
+        <= datetime.now(timezone.utc)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Verification token has expired"
+        )
+
+    current_user.email_verified = True
+    current_user.verification_token_hash = None
+    current_user.verification_token_expires_at = None
+    db.commit()
+
+    return {
+        "message": "Email verified successfully"
+    }
+
+
+@app.post(
+    "/resend-verification",
+    response_model=MessageResponse,
+    summary="Resend an email verification link",
+    responses={
+        429: {"description": "Verification email was sent too recently"},
+        503: {"description": "Email delivery failed"}
+    }
+)
+def resend_verification(
+    request: ResendVerificationRequest,
+    db: Session = Depends(get_db)
+):
+    current_user = db.query(user.User).filter(
+        user.User.email == request.email
+    ).first()
+
+    if not current_user:
+        return {
+            "message": (
+                "If the email is registered and unverified, "
+                "a verification link will be sent."
+            )
+        }
+
+    if current_user.email_verified:
+        return {
+            "message": "Email is already verified"
+        }
+
+    now = datetime.now(timezone.utc)
+    if (
+        current_user.verification_email_sent_at is not None
+        and current_user.verification_email_sent_at
+        > now - timedelta(minutes=1)
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Please wait before requesting another verification email"
+        )
+
+    verification_token = create_verification_token()
+    current_user.verification_token_hash = hash_verification_token(
+        verification_token
+    )
+    current_user.verification_token_expires_at = (
+        now + timedelta(hours=24)
+    )
+    current_user.verification_email_sent_at = now
+    db.commit()
+
+    frontend_verify_url = os.getenv("FRONTEND_VERIFY_URL")
+    if not frontend_verify_url:
+        raise HTTPException(
+            status_code=503,
+            detail="Email verification is not configured"
+        )
+
+    verification_link = (
+        f"{frontend_verify_url}?token={verification_token}"
+    )
+
+    try:
+        send_email_verification_email(
+            current_user.email,
+            verification_link
+        )
+    except (RuntimeError, smtplib.SMTPException, OSError):
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to send verification email"
+        )
+
+    return {
+        "message": "Verification email sent"
     }
 
 
