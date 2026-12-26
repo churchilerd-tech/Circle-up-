@@ -12,6 +12,8 @@ const navItems = [
   { id: "location", label: "Location", icon: "⌖" },
   { id: "calls", label: "Calls", icon: "◉" },
   { id: "chat", label: "Messages", icon: "◌" },
+  { id: "invitations", label: "My Invitations", icon: "✉" },
+  { id: "parent-approval", label: "Parent Approval", icon: "✓" },
   { id: "profile", label: "My Profile", icon: "♙" },
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
@@ -45,8 +47,8 @@ export default function AppShell({ page, onNavigate, user, language, children })
           ))}
         </nav>
         <button className="sidebar-profile" type="button" onClick={() => navigate("profile")}>
-          <UserAvatar name={user.name} picture={user.picture} size="small" />
-          <span><strong>{user.name}</strong><small>My Profile</small></span>
+          <UserAvatar name={user.username || user.name} picture={user.avatarUrl || user.picture} size="small" />
+          <span><strong>{user.username || user.name}</strong><small>My Profile</small></span>
         </button>
         <button className="nav-item admin-link" type="button" onClick={() => navigate("admin")}>
           <span aria-hidden="true">⚙</span>
@@ -83,7 +85,7 @@ export default function AppShell({ page, onNavigate, user, language, children })
               onOpenChat={(chatId) => onNavigate(`chat:${chatId}`)}
               onOpenSettings={() => onNavigate("settings")}
             />
-            <UserAvatar name={user.name} picture={user.picture} size="small" />
+            <UserAvatar name={user.username || user.name} picture={user.avatarUrl || user.picture} size="small" />
           </div>
         </header>
         <main className="content">{children}</main>

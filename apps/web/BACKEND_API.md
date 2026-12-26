@@ -29,8 +29,86 @@ This document lists the Spring Boot endpoints needed when the frontend moves fro
 - `POST /api/backups/{backupId}/restore` - restore a user backup.
 
 ## Profile and settings
-- `GET /api/users/me`, `PATCH /api/users/me` - profile data.
+- `GET http://127.0.0.1:9080/users/profile` - current user profile.
+- `PUT http://127.0.0.1:9080/users/profile` - update username, bio and avatar URL.
 - `GET/PATCH /api/users/me/preferences` - language, notification sound, volume and wallpaper preferences.
+
+The profile response is normalized by `src/api/profileApi.js`. The frontend
+expects `username`, `email`, `bio`, `avatarUrl`, and `joinedGroups`.
+`PUT /profile` sends:
+
+```json
+{
+  "username": "Alex Morgan",
+  "bio": "A short profile bio",
+  "avatarUrl": "https://example.com/avatar.jpg"
+}
+```
+
+Set `VITE_USER_SERVICE_URL` to override the gateway base URL. Set
+`VITE_PROFILE_API_MODE=mock` only for local UI development; that mode stores
+the profile in localStorage.
+
+## Group Service
+
+The frontend reads `VITE_GROUP_SERVICE_URL` and uses the mock Group Service
+implementation when that variable is not set. The following routes are the
+frontend integration contract and should be confirmed by the Group Service
+team before production use.
+
+- `GET /api/groups` - joined groups.
+- `GET /api/groups/{groupId}` - group overview, members, settings and invitations.
+- `POST /api/groups` - create a group.
+- `PATCH /api/groups/{groupId}` - edit group details/settings.
+- `DELETE /api/groups/{groupId}` - delete a group.
+- `PATCH /api/groups/{groupId}/members/{memberId}/role` - change a member role.
+- `DELETE /api/groups/{groupId}/members/{memberId}` - remove a member.
+- `POST /api/groups/{groupId}/leave` - leave a group.
+- `GET /api/users/search?q=...` - search registered users.
+- `POST /api/groups/{groupId}/invitations` - create a group invitation.
+- `POST /api/group-invitations/{invitationId}/cancel` - cancel an invitation.
+- `GET /api/users/me/group-invitations` - personal invitation list.
+- `POST /api/group-invitations/{invitationId}/response` - accept or decline.
+- `GET /api/users/me/parent-approval` - parent approval status.
+
+### Group JSON fields
+
+The frontend expects:
+
+```json
+{
+  "id": "g-1",
+  "name": "Weekend Friends",
+  "description": "Trips and dinners",
+  "picture": null,
+  "capacity": 12,
+  "settings": {
+    "membersCanInvite": true,
+    "membersCanLeave": true,
+    "membersCanEdit": false
+  },
+  "members": [
+    { "id": "u-1", "name": "Alex Morgan", "role": "OWNER", "status": "ACTIVE" }
+  ],
+  "invitations": [
+    {
+      "id": "i-1",
+      "userId": "u-2",
+      "userName": "Asha Patel",
+      "status": "PENDING",
+      "expiresAt": "2026-12-30T09:00:00Z"
+    }
+  ]
+}
+```
+
+Create/edit requests use `name`, `description`, `picture`, `capacity`, and
+`settings`. Role requests use `{ "role": "OWNER" | "MEMBER" }`. Invitation
+responses use `{ "status": "ACCEPTED" | "DECLINED" }`.
+
+Parent approval responses use `status`, `action`, `groupName`, `expiresAt`,
+and optional `approvalUrl`. Supported status values are `PENDING`, `APPROVED`,
+`DECLINED`, and `EXPIRED`.
 
 ## Security note
 Chat Lock is intentionally a placeholder. Real protection requires authenticated server authorization, encrypted storage, key-management design and explicit user verification. A UI toggle alone does not protect messages.

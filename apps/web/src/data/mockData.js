@@ -18,6 +18,13 @@ export const initialGroups = [
     name: "Weekend Friends",
     description: "Trips, dinners and spontaneous plans.",
     color: "#7463a8",
+    picture: null,
+    capacity: 12,
+    settings: {
+      membersCanInvite: true,
+      membersCanLeave: true,
+      membersCanEdit: false,
+    },
     members: [
       { id: "u-you", name: "Alex Morgan", role: "OWNER", status: "ACTIVE" },
       { id: "u-asha", name: "Asha Patel", role: "MEMBER", status: "ACTIVE" },
@@ -30,6 +37,13 @@ export const initialGroups = [
     name: "College Crew",
     description: "Old friends, new adventures.",
     color: "#d78254",
+    picture: null,
+    capacity: 10,
+    settings: {
+      membersCanInvite: false,
+      membersCanLeave: true,
+      membersCanEdit: false,
+    },
     members: [
       { id: "u-you", name: "Alex Morgan", role: "OWNER", status: "ACTIVE" },
       { id: "u-maya", name: "Maya Chen", role: "MEMBER", status: "ACTIVE" },
@@ -37,6 +51,75 @@ export const initialGroups = [
     ],
   },
 ];
+
+export const initialRegisteredUsers = [
+  { id: "u-asha", name: "Asha Patel", email: "asha@circleup.demo", picture: null },
+  { id: "u-ravi", name: "Ravi Singh", email: "ravi@circleup.demo", picture: null },
+  { id: "u-jordan", name: "Jordan Lee", email: "jordan@circleup.demo", picture: null },
+  { id: "u-maya", name: "Maya Chen", email: "maya@circleup.demo", picture: null },
+  { id: "u-noah", name: "Noah Williams", email: "noah@circleup.demo", picture: null },
+  { id: "u-sam", name: "Sam Rivera", email: "sam@circleup.demo", picture: null },
+  { id: "u-priya", name: "Priya Shah", email: "priya@circleup.demo", picture: null },
+];
+
+export const initialPersonalInvitations = [
+  {
+    id: "pi-1",
+    groupId: "g-sunday",
+    groupName: "Sunday Cyclists",
+    invitedBy: "Sam Rivera",
+    status: "PENDING",
+    expiresAt: "2027-01-02T09:00:00.000Z",
+  },
+  {
+    id: "pi-2",
+    groupId: "g-apartment",
+    groupName: "Apartment 4B",
+    invitedBy: "Priya Shah",
+    status: "PENDING",
+    expiresAt: "2027-01-03T09:00:00.000Z",
+  },
+  {
+    id: "pi-3",
+    groupId: "g-accepted",
+    groupName: "Book Club",
+    invitedBy: "Maya Chen",
+    status: "ACCEPTED",
+    expiresAt: "2026-12-20T09:00:00.000Z",
+  },
+  {
+    id: "pi-4",
+    groupId: "g-declined",
+    groupName: "Neighborhood Walks",
+    invitedBy: "Noah Williams",
+    status: "DECLINED",
+    expiresAt: "2026-12-21T09:00:00.000Z",
+  },
+  {
+    id: "pi-5",
+    groupId: "g-cancelled",
+    groupName: "Game Night",
+    invitedBy: "Sam Rivera",
+    status: "CANCELLED",
+    expiresAt: "2026-12-22T09:00:00.000Z",
+  },
+  {
+    id: "pi-6",
+    groupId: "g-expired",
+    groupName: "Studio Team",
+    invitedBy: "Priya Shah",
+    status: "PENDING",
+    expiresAt: "2026-12-15T09:00:00.000Z",
+  },
+];
+
+export const initialApproval = {
+  status: "PENDING",
+  action: "Create group",
+  groupName: "Weekend Friends",
+  expiresAt: "2026-12-28T09:02:32.654Z",
+  approvalUrl: "#dashboard/parent-approval",
+};
 
 export const initialInvitations = [
   { id: "i-1", groupName: "Sunday Cyclists", invitedBy: "Sam Rivera", age: "2h" },

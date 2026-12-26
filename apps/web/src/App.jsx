@@ -2,6 +2,19 @@ import { useEffect, useState } from "react";
 import "./App.css";
 import Dashboard from "./Dashboard";
 import { LanguageSetup, Tutorial } from "./components/Onboarding";
+import PasswordResetFlow from "./pages/PasswordResetPages";
+import StatusPagePreview from "./pages/StatusPagePreview";
+
+const passwordResetPages = new Set([
+  "forgot-password",
+  "verify-otp",
+  "reset-password",
+  "password-reset-success",
+]);
+
+function hashPage() {
+  return window.location.hash.slice(1);
+}
 
 function IntroScreen({ launching, onStart }) {
   return (
@@ -78,6 +91,10 @@ function SigninPage() {
             required
           />
 
+          <a className="forgot-password-link" href="#forgot-password">
+            Forgot Password?
+          </a>
+
           <button type="submit">Sign in</button>
         </form>
 
@@ -153,23 +170,33 @@ function App() {
   const [flow, setFlow] = useState("");
 
   const [page, setPage] = useState(() => {
+    const currentHash = hashPage();
+
+    if (currentHash === "status-page") return "status-page";
     if (window.localStorage.getItem("circleup.loggedIn") &&
       window.location.hash !== "#signup" &&
       window.location.hash !== "#language" &&
-      window.location.hash !== "#tutorial") return "app";
+      window.location.hash !== "#tutorial" &&
+      !passwordResetPages.has(currentHash)) return "app";
     if (window.location.hash === "#tutorial") return "tutorial";
     if (window.location.hash === "#language") return "language";
     if (window.location.hash === "#signup") return "signup";
+    if (passwordResetPages.has(currentHash)) return currentHash;
     if (window.location.hash.startsWith("#dashboard") || window.location.hash === "#admin") return "app";
     return "signin";
   });
 
   useEffect(() => {
     function updatePageFromHash() {
-      if (window.localStorage.getItem("circleup.loggedIn") &&
+      const currentHash = hashPage();
+
+      if (currentHash === "status-page") {
+        setPage("status-page");
+      } else if (window.localStorage.getItem("circleup.loggedIn") &&
         window.location.hash !== "#signup" &&
         window.location.hash !== "#language" &&
-        window.location.hash !== "#tutorial") {
+        window.location.hash !== "#tutorial" &&
+        !passwordResetPages.has(currentHash)) {
         setPage("app");
       } else if (window.location.hash === "#tutorial") {
         setPage("tutorial");
@@ -177,6 +204,8 @@ function App() {
         setPage("language");
       } else if (window.location.hash === "#signup") {
         setPage("signup");
+      } else if (passwordResetPages.has(currentHash)) {
+        setPage(currentHash);
       } else if (window.location.hash.startsWith("#dashboard") || window.location.hash === "#admin") {
         setPage("app");
       } else {
@@ -240,6 +269,10 @@ function App() {
   }
 
   if (page === "signup") return <SignupPage />;
+  if (page === "status-page") return <StatusPagePreview />;
+  if (passwordResetPages.has(page)) {
+    return <PasswordResetFlow page={page} />;
+  }
   if (page === "app") return <Dashboard />;
 
   return <SigninPage />;
