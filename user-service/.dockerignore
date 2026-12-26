@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+.env
+.git/
+keys/private.pem
+jwt_review.txt
+main_review.txt
+model_review.txt
+schema_review.txt
