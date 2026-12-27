@@ -1,32 +1,34 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, status
+﻿
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
+
 from database import get_db
+from app.core.auth import get_current_user
 from app.models.message import Message, ConversationMember
 from app.schemas.message import MessageRead, MessageCreate, MessageUpdate
+
 router = APIRouter(
     prefix="/messages",
     tags=["Messages"]
 )
 
-# Get message history of a conversation
+
 @router.get(
     "/conversation/{conversation_id}",
     response_model=list[MessageRead]
 )
 def get_conversation_messages(
     conversation_id: int,
-    user_id: int,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    membership = (
-        db.query(ConversationMember)
-        .filter(
-            ConversationMember.conversation_id == conversation_id,
-            ConversationMember.user_id == user_id
-        )
-        .first()
-    )
+    user_id = current_user["user_id"]
+
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == conversation_id,
+        ConversationMember.user_id == user_id
+    ).first()
 
     if membership is None:
         raise HTTPException(
@@ -59,7 +61,7 @@ def get_conversation_messages(
         for message in messages
     ]
 
-# Send a message within an existing conversation
+
 @router.post(
     "",
     response_model=MessageRead,
@@ -67,16 +69,15 @@ def get_conversation_messages(
 )
 def send_message(
     payload: MessageCreate,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    membership = (
-        db.query(ConversationMember)
-        .filter(
-            ConversationMember.conversation_id == payload.conversation_id,
-            ConversationMember.user_id == payload.sender_id
-        )
-        .first()
-    )
+    sender_id = current_user["user_id"]
+
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == payload.conversation_id,
+        ConversationMember.user_id == sender_id
+    ).first()
 
     if membership is None:
         raise HTTPException(
@@ -86,7 +87,7 @@ def send_message(
 
     message = Message(
         conversation_id=payload.conversation_id,
-        sender_id=payload.sender_id,
+        sender_id=sender_id,
         content=payload.content
     )
 
@@ -94,20 +95,25 @@ def send_message(
         db.add(message)
         db.commit()
         db.refresh(message)
-
         return message
 
     except Exception:
         db.rollback()
         raise
-# Edit a message sent by the user
+
+
 @router.put("/{message_id}", response_model=MessageRead)
 def edit_message(
     message_id: int,
     payload: MessageUpdate,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    message = db.query(Message).filter(Message.id == message_id).first()
+    user_id = current_user["user_id"]
+
+    message = db.query(Message).filter(
+        Message.id == message_id
+    ).first()
 
     if message is None:
         raise HTTPException(
@@ -115,7 +121,12 @@ def edit_message(
             detail="Message not found."
         )
 
-    if message.sender_id != payload.sender_id:
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == message.conversation_id,
+        ConversationMember.user_id == user_id
+    ).first()
+
+    if membership is None or message.sender_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only edit your own messages."
@@ -134,17 +145,23 @@ def edit_message(
         db.commit()
         db.refresh(message)
         return message
+
     except Exception:
         db.rollback()
         raise
-# Soft delete a message sent by the user
+
+
 @router.delete("/{message_id}", response_model=MessageRead)
 def delete_message(
     message_id: int,
-    sender_id: int,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    message = db.query(Message).filter(Message.id == message_id).first()
+    user_id = current_user["user_id"]
+
+    message = db.query(Message).filter(
+        Message.id == message_id
+    ).first()
 
     if message is None:
         raise HTTPException(
@@ -152,7 +169,12 @@ def delete_message(
             detail="Message not found."
         )
 
-    if message.sender_id != sender_id:
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == message.conversation_id,
+        ConversationMember.user_id == user_id
+    ).first()
+
+    if membership is None or message.sender_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only delete your own messages."
@@ -170,6 +192,7 @@ def delete_message(
         db.commit()
         db.refresh(message)
         return message
+
     except Exception:
         db.rollback()
         raise

@@ -1,9 +1,11 @@
-﻿from datetime import datetime, timezone
+﻿
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from database import get_db
+from app.core.auth import get_current_user
 from app.models.message import Message, MessageReceipt, ConversationMember
 from app.schemas.receipt import MessageReceiptRead
 
@@ -14,17 +16,20 @@ router = APIRouter(
 )
 
 
-# Mark a received message as delivered
 @router.post(
     "/{message_id}/delivered",
     response_model=MessageReceiptRead
 )
 def mark_message_delivered(
     message_id: int,
-    user_id: int,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    message = db.query(Message).filter(Message.id == message_id).first()
+    user_id = current_user["user_id"]
+
+    message = db.query(Message).filter(
+        Message.id == message_id
+    ).first()
 
     if message is None:
         raise HTTPException(
@@ -44,14 +49,10 @@ def mark_message_delivered(
             detail="Sender cannot mark their own message as delivered."
         )
 
-    membership = (
-        db.query(ConversationMember)
-        .filter(
-            ConversationMember.conversation_id == message.conversation_id,
-            ConversationMember.user_id == user_id
-        )
-        .first()
-    )
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == message.conversation_id,
+        ConversationMember.user_id == user_id
+    ).first()
 
     if membership is None:
         raise HTTPException(
@@ -59,14 +60,10 @@ def mark_message_delivered(
             detail="You are not a member of this conversation."
         )
 
-    receipt = (
-        db.query(MessageReceipt)
-        .filter(
-            MessageReceipt.message_id == message_id,
-            MessageReceipt.user_id == user_id
-        )
-        .first()
-    )
+    receipt = db.query(MessageReceipt).filter(
+        MessageReceipt.message_id == message_id,
+        MessageReceipt.user_id == user_id
+    ).first()
 
     try:
         if receipt is None:
@@ -87,17 +84,22 @@ def mark_message_delivered(
     except Exception:
         db.rollback()
         raise
-# Mark a received message as read
+
+
 @router.post(
     "/{message_id}/read",
     response_model=MessageReceiptRead
 )
 def mark_message_read(
     message_id: int,
-    user_id: int,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    message = db.query(Message).filter(Message.id == message_id).first()
+    user_id = current_user["user_id"]
+
+    message = db.query(Message).filter(
+        Message.id == message_id
+    ).first()
 
     if message is None:
         raise HTTPException(
@@ -117,14 +119,10 @@ def mark_message_read(
             detail="Sender cannot mark their own message as read."
         )
 
-    membership = (
-        db.query(ConversationMember)
-        .filter(
-            ConversationMember.conversation_id == message.conversation_id,
-            ConversationMember.user_id == user_id
-        )
-        .first()
-    )
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == message.conversation_id,
+        ConversationMember.user_id == user_id
+    ).first()
 
     if membership is None:
         raise HTTPException(
@@ -132,14 +130,10 @@ def mark_message_read(
             detail="You are not a member of this conversation."
         )
 
-    receipt = (
-        db.query(MessageReceipt)
-        .filter(
-            MessageReceipt.message_id == message_id,
-            MessageReceipt.user_id == user_id
-        )
-        .first()
-    )
+    receipt = db.query(MessageReceipt).filter(
+        MessageReceipt.message_id == message_id,
+        MessageReceipt.user_id == user_id
+    ).first()
 
     try:
         now = datetime.now(timezone.utc)
@@ -166,24 +160,23 @@ def mark_message_read(
     except Exception:
         db.rollback()
         raise
-# Get delivery and read statuses of messages sent by a user
+
+
 @router.get(
     "/conversation/{conversation_id}",
     response_model=list[MessageReceiptRead]
 )
 def get_conversation_receipts(
     conversation_id: int,
-    user_id: int,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    membership = (
-        db.query(ConversationMember)
-        .filter(
-            ConversationMember.conversation_id == conversation_id,
-            ConversationMember.user_id == user_id
-        )
-        .first()
-    )
+    user_id = current_user["user_id"]
+
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == conversation_id,
+        ConversationMember.user_id == user_id
+    ).first()
 
     if membership is None:
         raise HTTPException(

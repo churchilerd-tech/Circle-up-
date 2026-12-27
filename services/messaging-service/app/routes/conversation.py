@@ -1,8 +1,10 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, status, Response
+﻿
+from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy import and_, func, or_
 
 from database import get_db
+from app.core.auth import get_current_user
 
 from app.models.message import (
     Conversation,
@@ -17,14 +19,13 @@ from app.schemas.conversation import (
     ConversationRead,
     ConversationInboxRead
 )
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+
 router = APIRouter(
     prefix="/conversations",
     tags=["Conversations"]
 )
 
 
-# Find an existing private conversation or create a new one
 @router.post(
     "/private",
     response_model=ConversationRead,
@@ -32,10 +33,14 @@ router = APIRouter(
 )
 def create_private_conversation(
     payload: PrivateConversationCreate,
-    db: Session = Depends(get_db),
-    response: Response = None
+    response: Response,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    if payload.creator_id == payload.participant_id:
+    creator_id = current_user["user_id"]
+    participant_id = payload.participant_id
+
+    if creator_id == participant_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You cannot create a conversation with yourself."
@@ -57,8 +62,8 @@ def create_private_conversation(
             )
             .filter(
                 Conversation.conversation_type == "private",
-                creator_member.user_id == payload.creator_id,
-                participant_member.user_id == payload.participant_id
+                creator_member.user_id == creator_id,
+                participant_member.user_id == participant_id
             )
             .order_by(Conversation.created_at.asc())
             .first()
@@ -75,18 +80,17 @@ def create_private_conversation(
         db.add(conversation)
         db.flush()
 
-        members = [
+        db.add_all([
             ConversationMember(
                 conversation_id=conversation.id,
-                user_id=payload.creator_id
+                user_id=creator_id
             ),
             ConversationMember(
                 conversation_id=conversation.id,
-                user_id=payload.participant_id
+                user_id=participant_id
             )
-        ]
+        ])
 
-        db.add_all(members)
         db.commit()
         db.refresh(conversation)
 
@@ -96,7 +100,7 @@ def create_private_conversation(
         db.rollback()
         raise
 
-# Find an existing group conversation or create a new one
+
 @router.post(
     "/group",
     response_model=ConversationRead,
@@ -104,16 +108,14 @@ def create_private_conversation(
 )
 def create_group_conversation(
     payload: GroupConversationCreate,
-    db: Session = Depends(get_db),
-    response: Response = None
+    response: Response,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    member_ids = list(set(payload.member_ids))
+    creator_id = current_user["user_id"]
 
-    if payload.creator_id not in member_ids:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Creator must be a group member."
-        )
+    member_ids = set(payload.member_ids)
+    member_ids.add(creator_id)
 
     if len(member_ids) < 2:
         raise HTTPException(
@@ -132,30 +134,18 @@ def create_group_conversation(
         )
 
         if conversation:
+            existing_member = db.query(ConversationMember).filter(
+                ConversationMember.conversation_id == conversation.id,
+                ConversationMember.user_id == creator_id
+            ).first()
+
+            if not existing_member:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You are not a member of this conversation."
+                )
+
             response.status_code = status.HTTP_200_OK
-
-            existing_members = {
-                member.user_id
-                for member in db.query(ConversationMember)
-                .filter(
-                    ConversationMember.conversation_id == conversation.id
-                )
-                .all()
-            }
-
-            new_members = [
-                ConversationMember(
-                    conversation_id=conversation.id,
-                    user_id=user_id
-                )
-                for user_id in member_ids
-                if user_id not in existing_members
-            ]
-
-            if new_members:
-                db.add_all(new_members)
-                db.commit()
-
             return conversation
 
         conversation = Conversation(
@@ -166,15 +156,14 @@ def create_group_conversation(
         db.add(conversation)
         db.flush()
 
-        members = [
+        db.add_all([
             ConversationMember(
                 conversation_id=conversation.id,
                 user_id=user_id
             )
             for user_id in member_ids
-        ]
+        ])
 
-        db.add_all(members)
         db.commit()
         db.refresh(conversation)
 
@@ -183,40 +172,63 @@ def create_group_conversation(
     except Exception:
         db.rollback()
         raise
-# Get all conversations belonging to a user
-@router.get("/user/{user_id}", response_model=list[ConversationRead])
+
+
+@router.get(
+    "/user/{user_id}",
+    response_model=list[ConversationRead]
+)
 def get_user_conversations(
     user_id: int,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    if user_id != current_user["user_id"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot access another user's conversations."
+        )
+
     conversations = (
         db.query(Conversation)
         .join(
             ConversationMember,
             Conversation.id == ConversationMember.conversation_id
         )
-        .filter(ConversationMember.user_id == user_id)
+        .filter(ConversationMember.user_id == current_user["user_id"])
         .order_by(Conversation.created_at.desc())
         .all()
     )
 
     return conversations
-# Get inbox with latest messages and unread counts
+
+
 @router.get(
     "/inbox/{user_id}",
     response_model=list[ConversationInboxRead]
 )
 def get_user_inbox(
     user_id: int,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    authenticated_user_id = current_user["user_id"]
+
+    if user_id != authenticated_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot access another user's inbox."
+        )
+
     memberships = (
         db.query(Conversation, ConversationMember)
         .join(
             ConversationMember,
             Conversation.id == ConversationMember.conversation_id
         )
-        .filter(ConversationMember.user_id == user_id)
+        .filter(
+            ConversationMember.user_id == authenticated_user_id
+        )
         .all()
     )
 
@@ -238,7 +250,7 @@ def get_user_inbox(
                 db.query(ConversationMember.user_id)
                 .filter(
                     ConversationMember.conversation_id == conversation.id,
-                    ConversationMember.user_id != user_id
+                    ConversationMember.user_id != authenticated_user_id
                 )
                 .scalar()
             )
@@ -249,12 +261,12 @@ def get_user_inbox(
                 MessageReceipt,
                 and_(
                     MessageReceipt.message_id == Message.id,
-                    MessageReceipt.user_id == user_id
+                    MessageReceipt.user_id == authenticated_user_id
                 )
             )
             .filter(
                 Message.conversation_id == conversation.id,
-                Message.sender_id != user_id,
+                Message.sender_id != authenticated_user_id,
                 Message.deleted_at.is_(None),
                 Message.created_at >= membership.joined_at,
                 or_(
@@ -285,8 +297,7 @@ def get_user_inbox(
         })
 
     inbox.sort(
-        key=lambda item: item["last_message_at"] or
-        next(
+        key=lambda item: item["last_message_at"] or next(
             c.created_at
             for c, m in memberships
             if c.id == item["id"]
