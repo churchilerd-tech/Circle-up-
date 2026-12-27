@@ -1,0 +1,13 @@
+﻿.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.backup
+private.pem
+**/private.pem
+*.key
+*.p12
+*.pfx
