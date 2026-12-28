@@ -24,3 +24,5 @@ Thumbs.db
 *.key
 *_private.pem
 private*.pem
+# Local development TLS certificates
+certs/

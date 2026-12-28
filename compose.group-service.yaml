@@ -1,0 +1,26 @@
+
+services:
+  group-service:
+    image: circleup-group-service:latest
+    container_name: circleup-group-service
+    build:
+      context: .
+      dockerfile: services/group-service/Dockerfile
+
+    env_file:
+      - ./services/group-service/.env
+
+    environment:
+      GRPC_ENABLED: "true"
+      GRPC_BIND_ADDRESS: "0.0.0.0"
+      GRPC_PORT: "50052"
+      GRPC_SERVER_CERT: /run/circleup/certs/group_server_cert.pem
+      GRPC_SERVER_KEY: /run/circleup/certs/group_server_key.pem
+      GRPC_ROOT_CA: /run/circleup/certs/root_ca_cert.pem
+
+    ports:
+      - "8005:8005"
+      - "50052:50052"
+
+    volumes:
+      - ./services/group-service/certs:/run/circleup/certs:ro
