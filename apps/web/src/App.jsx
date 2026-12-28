@@ -5,10 +5,17 @@ import { LanguageSetup, Tutorial } from "./components/Onboarding";
 import PasswordResetFlow from "./pages/PasswordResetPages";
 import EmailVerificationPage from "./pages/EmailVerificationPage";
 import StatusPagePreview from "./pages/StatusPagePreview";
+import {
+  clearAccessToken,
+  getAccessToken,
+  getAccessTokenExpiry,
+  loginUser,
+  registerUser,
+  resendVerificationEmail,
+} from "./api/userServiceApi";
 
 const passwordResetPages = new Set([
   "forgot-password",
-  "verify-otp",
   "reset-password",
   "password-reset-success",
 ]);
@@ -17,7 +24,22 @@ function hashPage() {
   return window.location.hash.slice(1).split("?", 1)[0];
 }
 
-function verificationTokenFromLocation() {
+function protectedHash(page) {
+  return page === "admin" || page === "dashboard" || page.startsWith("dashboard/");
+}
+
+function resolvePage(authenticated) {
+  const currentPage = hashPage();
+  if (currentPage === "status-page") return "status-page";
+  if (currentPage === "tutorial") return "tutorial";
+  if (currentPage === "language") return "language";
+  if (passwordResetPages.has(currentPage)) return currentPage;
+  if (currentPage === "signup") return "signup";
+  if (currentPage === "signin") return authenticated ? "app" : "signin";
+  return authenticated ? "app" : "signin";
+}
+
+function tokenFromLocation() {
   const searchParams = new URLSearchParams(window.location.search);
   if (searchParams.has("token")) {
     return searchParams.get("token") || "";
@@ -72,11 +94,60 @@ function IntroScreen({ launching, onStart }) {
   );
 }
 
-function SigninPage() {
-  function handleSubmit(event) {
+function requestErrorMessage(error) {
+  if (error instanceof TypeError) {
+    return "Could not reach the User Service. Check your connection and try again.";
+  }
+  return error.message || "The request could not be completed. Please try again.";
+}
+
+function SigninPage({ onAuthenticated }) {
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [resendMessage, setResendMessage] = useState("");
+  const [resendError, setResendError] = useState(false);
+  const [resending, setResending] = useState(false);
+
+  async function handleSubmit(event) {
     event.preventDefault();
-    window.localStorage.setItem("circleup.loggedIn", "true");
-    window.location.hash = "dashboard";
+    setBusy(true);
+    setErrorMessage("");
+    setResendMessage("");
+    setResendError(false);
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") || "").trim();
+
+    try {
+      await loginUser(email, String(form.get("password") || ""));
+      onAuthenticated();
+      window.location.hash = "dashboard";
+    } catch (error) {
+      if (error.status === 403) {
+        setPendingEmail(email);
+        setErrorMessage("Your email address is not verified. Check your inbox or request a new verification email.");
+      } else {
+        setPendingEmail("");
+        setErrorMessage(requestErrorMessage(error));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    setResending(true);
+    setResendMessage("");
+    try {
+      const response = await resendVerificationEmail(pendingEmail);
+      setResendMessage(response.message || "Verification email request completed.");
+      setResendError(false);
+    } catch (error) {
+      setResendMessage(requestErrorMessage(error));
+      setResendError(true);
+    } finally {
+      setResending(false);
+    }
   }
 
   return (
@@ -112,8 +183,23 @@ function SigninPage() {
             Forgot Password?
           </a>
 
-          <button type="submit">Sign in</button>
+          <button type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         </form>
+
+        {errorMessage && <p className="form-message form-message--error" role="alert">{errorMessage}</p>}
+        {pendingEmail && (
+          <button type="button" className="text-button" onClick={handleResendVerification} disabled={resending}>
+            {resending ? "Sending…" : "Resend verification email"}
+          </button>
+        )}
+        {resendMessage && (
+          <p
+            className={`form-message ${resendError ? "form-message--error" : "form-message--status"}`}
+            role={resendError ? "alert" : "status"}
+          >
+            {resendMessage}
+          </p>
+        )}
 
         <p className="signup-prompt">
           New to CircleUp? <a href="#signup">Create an account</a>
@@ -123,12 +209,79 @@ function SigninPage() {
   );
 }
 
-function SignupPage() {
-  const [message, setMessage] = useState("");
+function ageFromDateOfBirth(value) {
+  if (!value) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  if (
+    today.getMonth() + 1 < month ||
+    (today.getMonth() + 1 === month && today.getDate() < day)
+  ) {
+    age -= 1;
+  }
+  return age;
+}
 
-  function handleSubmit(event) {
+function SignupPage() {
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
+
+  async function handleSubmit(event) {
     event.preventDefault();
-    setMessage("Demo only: account creation will be connected later.");
+    setMessage("");
+    const form = new FormData(event.currentTarget);
+    const username = String(form.get("username") || "").trim();
+    const email = String(form.get("email") || "").trim();
+    const password = String(form.get("password") || "");
+    const parentEmail = String(form.get("parent_email") || "").trim();
+    const age = ageFromDateOfBirth(dateOfBirth);
+
+    if (!username) {
+      setMessage("Name is required.");
+      setMessageIsError(true);
+      return;
+    }
+    if (new TextEncoder().encode(password).length > 72) {
+      setMessage("Password cannot exceed 72 UTF-8 bytes.");
+      setMessageIsError(true);
+      return;
+    }
+    if (new Date(`${dateOfBirth}T00:00:00`) > new Date()) {
+      setMessage("Date of birth cannot be in the future.");
+      setMessageIsError(true);
+      return;
+    }
+    if (age !== null && age < 18 && !parentEmail) {
+      setMessage("A parent or guardian email is required for users under 18.");
+      setMessageIsError(true);
+      return;
+    }
+    if (parentEmail && parentEmail.toLowerCase() === email.toLowerCase()) {
+      setMessage("Parent or guardian email must be different from your email.");
+      setMessageIsError(true);
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const result = await registerUser({
+        username,
+        email,
+        password,
+        dob: dateOfBirth,
+        parent_email: parentEmail || null,
+      });
+      setMessage(result.message || "Account created. Check your email to verify your account.");
+      setMessageIsError(!result.email_sent);
+    } catch (error) {
+      setMessage(requestErrorMessage(error));
+      setMessageIsError(true);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -143,10 +296,11 @@ function SignupPage() {
           <label htmlFor="signup-name">Name</label>
           <input
             id="signup-name"
-            name="name"
+            name="username"
             type="text"
             autoComplete="name"
             required
+            maxLength={100}
           />
 
           <label htmlFor="signup-email">Email</label>
@@ -158,6 +312,31 @@ function SignupPage() {
             required
           />
 
+          <label htmlFor="signup-dob">Date of birth</label>
+          <input
+            id="signup-dob"
+            name="dob"
+            type="date"
+            autoComplete="bday"
+            max={new Date().toISOString().slice(0, 10)}
+            value={dateOfBirth}
+            onChange={(event) => setDateOfBirth(event.target.value)}
+            required
+          />
+
+          {ageFromDateOfBirth(dateOfBirth) !== null && ageFromDateOfBirth(dateOfBirth) < 18 && (
+            <>
+              <label htmlFor="signup-parent-email">Parent or guardian email</label>
+              <input
+                id="signup-parent-email"
+                name="parent_email"
+                type="email"
+                autoComplete="email"
+                required
+              />
+            </>
+          )}
+
           <label htmlFor="signup-password">Password</label>
           <input
             id="signup-password"
@@ -168,73 +347,105 @@ function SignupPage() {
             required
           />
 
-          <button type="submit">Create account</button>
+          <button type="submit" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
         </form>
+
+        {message && (
+          <p
+            className={`form-message ${messageIsError ? "form-message--error" : "form-message--status"}`}
+            role={messageIsError ? "alert" : "status"}
+          >
+            {message}
+          </p>
+        )}
 
         <p className="signup-prompt">
           Already have an account? <a href="#signin">Sign in</a>
         </p>
-
-        {message && <p className="message" role="status">{message}</p>}
       </section>
     </main>
   );
 }
 
 function App() {
-  const [showIntro, setShowIntro] = useState(() => !window.localStorage.getItem("circleup.loggedIn"));
+  const [authenticated, setAuthenticated] = useState(() => Boolean(getAccessToken()));
+  const [showIntro, setShowIntro] = useState(() => !getAccessToken() && !window.location.hash);
   const [launching, setLaunching] = useState(false);
   const [flow, setFlow] = useState("");
   const [hashRevision, setHashRevision] = useState(0);
 
-  const [page, setPage] = useState(() => {
-    const currentHash = hashPage();
-
-    if (currentHash === "status-page") return "status-page";
-    if (window.localStorage.getItem("circleup.loggedIn") &&
-      window.location.hash !== "#signup" &&
-      window.location.hash !== "#language" &&
-      window.location.hash !== "#tutorial" &&
-      !passwordResetPages.has(currentHash)) return "app";
-    if (window.location.hash === "#tutorial") return "tutorial";
-    if (window.location.hash === "#language") return "language";
-    if (window.location.hash === "#signup") return "signup";
-    if (passwordResetPages.has(currentHash)) return currentHash;
-    if (window.location.hash.startsWith("#dashboard") || window.location.hash === "#admin") return "app";
-    return "signin";
-  });
+  const [page, setPage] = useState(() => resolvePage(Boolean(getAccessToken())));
+  const [routeToken, setRouteToken] = useState(() => tokenFromLocation());
 
   useEffect(() => {
-    function updatePageFromHash() {
+    function updatePageFromHash(updateRouteToken) {
       const currentHash = hashPage();
+      const hasToken = Boolean(getAccessToken());
+      if (updateRouteToken) {
+        setRouteToken(tokenFromLocation());
+      }
+      setAuthenticated(hasToken);
       setHashRevision((revision) => revision + 1);
 
-      if (currentHash === "status-page") {
-        setPage("status-page");
-      } else if (window.localStorage.getItem("circleup.loggedIn") &&
-        window.location.hash !== "#signup" &&
-        window.location.hash !== "#language" &&
-        window.location.hash !== "#tutorial" &&
-        !passwordResetPages.has(currentHash)) {
-        setPage("app");
-      } else if (window.location.hash === "#tutorial") {
-        setPage("tutorial");
-      } else if (window.location.hash === "#language") {
-        setPage("language");
-      } else if (window.location.hash === "#signup") {
-        setPage("signup");
-      } else if (passwordResetPages.has(currentHash)) {
-        setPage(currentHash);
-      } else if (window.location.hash.startsWith("#dashboard") || window.location.hash === "#admin") {
-        setPage("app");
-      } else {
+      if (!hasToken && protectedHash(currentHash)) {
+        window.location.hash = "signin";
         setPage("signin");
+        return;
       }
+      setPage(resolvePage(hasToken));
     }
 
-    window.addEventListener("hashchange", updatePageFromHash);
-    return () => window.removeEventListener("hashchange", updatePageFromHash);
+    window.localStorage.removeItem("circleup.loggedIn");
+    updatePageFromHash(false);
+    const handleHashChange = () => updatePageFromHash(true);
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
+
+  useEffect(() => {
+    function expireAuthentication() {
+      clearAccessToken();
+      setAuthenticated(false);
+      setFlow("");
+      setPage("signin");
+      window.location.hash = "signin";
+    }
+
+    window.addEventListener("circleup:auth-expired", expireAuthentication);
+    return () => window.removeEventListener("circleup:auth-expired", expireAuthentication);
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) return undefined;
+    const expiresAt = getAccessTokenExpiry();
+    if (!expiresAt) {
+      window.location.hash = "signin";
+      return undefined;
+    }
+
+    let timer;
+    function checkExpiration() {
+      if (getAccessToken()) {
+        const remaining = getAccessTokenExpiry() - Date.now();
+        timer = window.setTimeout(
+          checkExpiration,
+          Math.min(remaining, 2_147_000_000),
+        );
+        return;
+      }
+
+      clearAccessToken();
+      setAuthenticated(false);
+      setPage("signin");
+      window.location.hash = "signin";
+    }
+
+    timer = window.setTimeout(
+      checkExpiration,
+      Math.min(Math.max(0, expiresAt - Date.now()), 2_147_000_000),
+    );
+    return () => window.clearTimeout(timer);
+  }, [authenticated]);
 
   function startIntro() {
     if (launching) return;
@@ -277,30 +488,47 @@ function App() {
       onFinish={() => {
         window.localStorage.setItem("circleup.tutorialComplete", "true");
         setFlow("");
-        window.location.hash = window.localStorage.getItem("circleup.loggedIn") ? "dashboard" : "signin";
+        window.location.hash = getAccessToken() ? "dashboard" : "signin";
       }}
       onSkip={() => {
         window.localStorage.setItem("circleup.tutorialComplete", "skipped");
         setFlow("");
-        window.location.hash = window.localStorage.getItem("circleup.loggedIn") ? "dashboard" : "signin";
+        window.location.hash = getAccessToken() ? "dashboard" : "signin";
       }}
     />;
   }
 
   if (page === "signup") return <SignupPage />;
+  if (page === "signin") {
+    return <SigninPage onAuthenticated={() => setAuthenticated(true)} />;
+  }
   if (page === "status-page") {
-    const token = verificationTokenFromLocation();
-    if (token !== null) {
-      return <EmailVerificationPage key={hashRevision} token={token} />;
+    if (routeToken !== null) {
+      return <EmailVerificationPage key={hashRevision} token={routeToken} />;
     }
     return <StatusPagePreview key={hashRevision} />;
   }
   if (passwordResetPages.has(page)) {
-    return <PasswordResetFlow page={page} />;
+    return (
+      <PasswordResetFlow
+        page={page}
+        token={page === "reset-password" ? routeToken : null}
+      />
+    );
   }
-  if (page === "app") return <Dashboard />;
+  if (page === "app" && authenticated) {
+    return (
+      <Dashboard
+        onLogout={() => {
+          setAuthenticated(false);
+          setFlow("");
+          window.location.hash = "signin";
+        }}
+      />
+    );
+  }
 
-  return <SigninPage />;
+  return <SigninPage onAuthenticated={() => setAuthenticated(true)} />;
 }
 
 export default App;

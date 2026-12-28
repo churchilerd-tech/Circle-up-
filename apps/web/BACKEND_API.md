@@ -41,7 +41,7 @@ expects `username`, `email`, `bio`, `avatarUrl`, and `joinedGroups`.
 {
   "username": "Alex Morgan",
   "bio": "A short profile bio",
-  "avatarUrl": "https://example.com/avatar.jpg"
+  "avatar_url": "https://example.com/avatar.jpg"
 }
 ```
 
@@ -49,11 +49,42 @@ Set `VITE_USER_SERVICE_URL` to override the gateway base URL. Set
 `VITE_PROFILE_API_MODE=mock` only for local UI development; that mode stores
 the profile in localStorage.
 
+## User registration and authentication
+
+The frontend uses `VITE_USER_SERVICE_URL` for these requests. In development,
+the default `/user-service` Vite proxy rewrites to the `/users` APISIX route;
+the proxy target defaults to `http://127.0.0.1:9080` and can be overridden with
+`USER_SERVICE_PROXY_TARGET`.
+
+- `POST /register` accepts `username`, `email`, `password`, `dob` (ISO date),
+  and optional `parent_email`. The service rejects duplicate emails and
+  requires a parent/guardian email for users under 18.
+- `POST /login` accepts `email` and `password`, returns a bearer access token,
+  and rejects unverified accounts with HTTP 403.
+- `POST /resend-verification` accepts `email`; the service may return HTTP 429
+  when a verification email was sent too recently.
+- `POST /logout` requires `Authorization: Bearer <access_token>` and revokes
+  that token.
+- `GET /profile` and `PUT /profile` require the same bearer authorization.
+
+The browser keeps the access token in tab-scoped session storage, attaches it
+to protected User Service requests, and returns to sign-in when it expires or
+the service rejects it. The existing User Service issues RS256 JWTs with
+`sub`, `jti`, `token_version`, and `exp` claims; the private signing key stays
+on the service.
+
+APISIX starts in traditional mode with route configuration provided by etcd.
+The checked-in APISIX example contains gateway bootstrap settings, not the
+runtime route records. Confirm that deployment's `/users` route and upstream
+in APISIX before relying on live gateway behavior. The local `/users/*` runtime
+route also allows `OPTIONS` for browser CORS preflight; apply and verify this
+method on each environment's existing route rather than creating a new route.
+
 ## Email verification
 
-The User Service is available through APISIX at
-`/users` through APISIX. `VITE_USER_SERVICE_URL` controls the frontend API base
-URL. It defaults to the same-origin `/user-service` proxy; the Vite development
+The User Service is available through APISIX at `/users`.
+`VITE_USER_SERVICE_URL` controls the frontend API base URL. It defaults to the
+same-origin `/user-service` proxy; the Vite development
 proxy target is configurable with `USER_SERVICE_PROXY_TARGET` and defaults to
 the local APISIX endpoint. Production builds should set
 `VITE_USER_SERVICE_URL` to the deployment-provided API base URL.
@@ -103,6 +134,26 @@ Registration uses `POST /register`; its response includes `email_verified`,
 `email_sent`, and a message. Login uses `POST /login` and an unverified user
 receives HTTP 403 with detail `Email verification pending`. Resend uses
 `POST /resend-verification` with `{"email":"..."}` and is rate-limited.
+
+### Password reset
+
+The frontend password recovery page uses the User Service endpoints:
+
+- `POST /forgot-password` with `{"email":"..."}` requests an email link and
+  returns the same generic message for registered and unregistered addresses.
+- `POST /reset-password` with `{"token":"...","new_password":"..."}` submits
+  the new password. Success is shown only after the backend confirmation.
+
+Set `FRONTEND_RESET_URL` to the frontend reset route. For local Vite development
+on port 5174:
+
+```text
+FRONTEND_RESET_URL=http://localhost:5174/#reset-password
+```
+
+The service appends the token to that URL. The frontend reads the token from the
+fragment, removes it from browser history, and sends it in the JSON body.
+Reset links expire after 15 minutes.
 
 ### Integration status and acceptance
 

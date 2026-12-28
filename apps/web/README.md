@@ -25,8 +25,12 @@ Open the host shown by Vite, normally `http://localhost:5173`.
 - `api/profileApi.js` calls `GET /profile` and `PUT /profile` through the
   User Service gateway. Use `VITE_PROFILE_API_MODE=mock` for local profile
   development.
+- `api/userServiceApi.js` connects registration, login, email verification,
+  logout, and authenticated User Service requests through the configured
+  gateway base URL.
 - `data/mockData.js` supplies demo groups, users, invitations, and approval
-  status.
+  status for the non-authentication demo features. Access to the dashboard
+  requires a valid User Service access token.
 - `App.css` contains the shared CircleUp theme and responsive styles.
 
 To use a Group Service server, set:

@@ -1,9 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import StatusPage from "../components/StatusPage";
-
-const userServiceBaseUrl = (
-  import.meta.env.VITE_USER_SERVICE_URL || "/user-service"
-).replace(/\/$/, "");
+import { verifyEmail } from "../api/userServiceApi";
 
 const statusMessages = {
   pending: "We're verifying your email address. This may take a moment.",
@@ -18,20 +15,14 @@ function verifyEmailToken(token) {
   const existingRequest = verificationRequests.get(token);
   if (existingRequest) return existingRequest;
 
-  const request = fetch(`${userServiceBaseUrl}/verify-email`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token }),
-  })
-    .then(async (response) => {
-      const result = await response.json().catch(() => ({}));
-      if (response.ok) return "success";
-      if (response.status === 400 && /expired/i.test(result.detail || "")) {
+  const request = verifyEmail(token)
+    .then(() => "success")
+    .catch((error) => {
+      if (error.status === 400 && /expired/i.test(error.detail || "")) {
         return "expired";
       }
       return "error";
     })
-    .catch(() => "error")
     .finally(() => {
       if (verificationRequests.get(token) === request) {
         verificationRequests.delete(token);

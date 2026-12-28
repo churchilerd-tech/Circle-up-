@@ -7,6 +7,7 @@ import SettingsPage from "./pages/SettingsPage";
 import { GroupsPage, MyInvitationsPage, ParentApprovalPage } from "./pages/GroupPages";
 import { circleUpApi } from "./api/circleUpApi";
 import { profileApi } from "./api/profileApi";
+import { logoutUser } from "./api/userServiceApi";
 import {
   CallsPage,
   DashboardPage,
@@ -23,10 +24,14 @@ function routeFromHash() {
   return route === "#dashboard" ? "dashboard" : route;
 }
 
-export default function Dashboard({ forcedPage, forcedChatId }) {
+export default function Dashboard({ forcedPage, forcedChatId, onLogout }) {
   const [routePage, setRoutePage] = useState(routeFromHash);
   const page = forcedPage || routePage;
   const [user, setUser] = useState(() => circleUpApi.getStoredProfile());
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
   const [language, setLanguage] = useState(() => window.localStorage.getItem("circleup.language") || "en");
 
   useEffect(() => {
@@ -50,9 +55,33 @@ export default function Dashboard({ forcedPage, forcedChatId }) {
   }
 
   const loadProfile = useCallback(async () => {
-    const profile = await profileApi.getProfile();
-    setUser(profile);
-    return profile;
+    setProfileError("");
+    try {
+      const profile = await profileApi.getProfile();
+      setUser(profile);
+      setProfileLoaded(true);
+      return profile;
+    } catch (error) {
+      setProfileError(error.message || "Unable to load your account profile.");
+      throw error;
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    profileApi.getProfile()
+      .then((profile) => {
+        if (!active) return;
+        setUser(profile);
+        setProfileLoaded(true);
+      })
+      .catch((error) => {
+        if (active) setProfileError(error.message || "Unable to load your account profile.");
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const saveProfile = useCallback(async (changes) => {
@@ -60,6 +89,38 @@ export default function Dashboard({ forcedPage, forcedChatId }) {
     setUser(updatedProfile);
     return updatedProfile;
   }, []);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      await logoutUser();
+      onLogout();
+    } catch (error) {
+      setLogoutError(error.message || "Unable to sign out. Please try again.");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  if (!profileLoaded) {
+    return (
+      <main className="page">
+        <section className="signin-card" aria-live="polite">
+          <h1>{profileError ? "Unable to load your account" : "Loading your account…"}</h1>
+          {profileError && (
+            <>
+              <p className="form-message form-message--error" role="alert">{profileError}</p>
+              <button type="button" onClick={() => loadProfile().catch(() => {})}>Try again</button>
+              <button type="button" className="text-button" onClick={handleLogout} disabled={loggingOut}>
+                {loggingOut ? "Signing out…" : "Sign out"}
+              </button>
+            </>
+          )}
+        </section>
+      </main>
+    );
+  }
 
   function openChat(type, name) {
     navigate(`chat:${type}:${encodeURIComponent(name)}`);
@@ -84,7 +145,15 @@ export default function Dashboard({ forcedPage, forcedChatId }) {
   else content = <DashboardPage onNavigate={navigate} />;
 
   return (
-    <AppShell page={page} onNavigate={navigate} user={user} language={language}>
+    <AppShell
+      page={page}
+      onNavigate={navigate}
+      onLogout={handleLogout}
+      logoutError={logoutError}
+      loggingOut={loggingOut}
+      user={user}
+      language={language}
+    >
       {content}
     </AppShell>
   );

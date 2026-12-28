@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-
-const wait = (milliseconds = 650) =>
-  new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+import { requestPasswordReset, resetPassword } from "../api/userServiceApi";
 
 const passwordRules = [
   {
@@ -93,13 +91,9 @@ function ForgotPasswordPage({ email, setEmail, loading, error, status, onSubmit 
     <AuthCard
       eyebrow="ACCOUNT RECOVERY"
       title="Forgot your password?"
-      subtitle="Enter your registered email address to begin the demo recovery flow."
+      subtitle="Enter your email address and we'll send a password reset link if it is registered."
     >
-      <div className="demo-note">
-        Frontend demo only — no email will be sent and no account data is checked.
-      </div>
-
-      <form onSubmit={onSubmit} noValidate aria-busy={loading}>
+      <form onSubmit={onSubmit} aria-busy={loading}>
         <label htmlFor="reset-email">Email address</label>
         <input
           id="reset-email"
@@ -113,7 +107,7 @@ function ForgotPasswordPage({ email, setEmail, loading, error, status, onSubmit 
         />
 
         <button type="submit" disabled={loading}>
-          {loading ? "Preparing..." : "Send Verification Code"}
+          {loading ? "Sending..." : "Send reset link"}
         </button>
       </form>
 
@@ -126,76 +120,8 @@ function ForgotPasswordPage({ email, setEmail, loading, error, status, onSubmit 
   );
 }
 
-function VerifyOtpPage({
-  otp,
-  setOtp,
-  loading,
-  error,
-  status,
-  resendCountdown,
-  onSubmit,
-  onResend,
-}) {
-  return (
-    <AuthCard
-      eyebrow="VERIFY CODE"
-      title="Enter verification code"
-      subtitle="Enter any six-digit code to continue through the simulated frontend flow."
-    >
-      <div className="demo-note">
-        Demo mode — OTP verification is simulated. No email or real verification code is used.
-      </div>
-
-      <form onSubmit={onSubmit} noValidate aria-busy={loading}>
-        <label htmlFor="verification-code">6-digit verification code</label>
-        <input
-          className="otp-input"
-          id="verification-code"
-          name="verificationCode"
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]{6}"
-          maxLength={6}
-          placeholder="000000"
-          value={otp}
-          onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))}
-          autoComplete="one-time-code"
-          aria-describedby="otp-help"
-          required
-        />
-        <small id="otp-help" className="field-help">
-          For this demo, every six-digit code is accepted.
-        </small>
-
-        <button type="submit" disabled={loading}>
-          {loading ? "Verifying..." : "Verify OTP"}
-        </button>
-      </form>
-
-      <FormMessage error={error} status={status} />
-
-      <div className="resend-row">
-        <span>Didn&apos;t receive a code?</span>
-        <button
-          className="text-button resend-button"
-          type="button"
-          onClick={onResend}
-          disabled={resendCountdown > 0 || loading}
-        >
-          {resendCountdown > 0
-            ? `Resend in ${resendCountdown}s`
-            : "Resend OTP"}
-        </button>
-      </div>
-
-      <p className="auth-link-row">
-        <a href="#forgot-password">Change email address</a>
-      </p>
-    </AuthCard>
-  );
-}
-
 function ResetPasswordPage({
+  hasToken,
   password,
   setPassword,
   confirmPassword,
@@ -217,47 +143,53 @@ function ResetPasswordPage({
       title="Reset your password"
       subtitle="Choose a strong password that you have not used before."
     >
-      <form onSubmit={onSubmit} noValidate aria-busy={loading}>
-        <PasswordField
-          id="new-password"
-          label="New Password"
-          value={password}
-          onChange={setPassword}
-          visible={passwordVisible}
-          onToggle={() => setPasswordVisible((visible) => !visible)}
-          autoComplete="new-password"
-        />
+      {hasToken ? (
+        <>
+          <form onSubmit={onSubmit} noValidate aria-busy={loading}>
+            <PasswordField
+              id="new-password"
+              label="New Password"
+              value={password}
+              onChange={setPassword}
+              visible={passwordVisible}
+              onToggle={() => setPasswordVisible((visible) => !visible)}
+              autoComplete="new-password"
+            />
 
-        <PasswordField
-          id="confirm-password"
-          label="Confirm Password"
-          value={confirmPassword}
-          onChange={setConfirmPassword}
-          visible={confirmVisible}
-          onToggle={() => setConfirmVisible((visible) => !visible)}
-          autoComplete="new-password"
-        />
+            <PasswordField
+              id="confirm-password"
+              label="Confirm Password"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              visible={confirmVisible}
+              onToggle={() => setConfirmVisible((visible) => !visible)}
+              autoComplete="new-password"
+            />
 
-        <div className="password-rules" aria-label="Password requirements">
-          {passwordRules.map((rule) => {
-            const valid = rule.test(password);
-            return (
-              <span
-                className={valid ? "password-rule password-rule--valid" : "password-rule"}
-                key={rule.label}
-              >
-                {valid ? "✓" : "•"} {rule.label}
-              </span>
-            );
-          })}
-        </div>
+            <div className="password-rules" aria-label="Password requirements">
+              {passwordRules.map((rule) => {
+                const valid = rule.test(password);
+                return (
+                  <span
+                    className={valid ? "password-rule password-rule--valid" : "password-rule"}
+                    key={rule.label}
+                  >
+                    {valid ? "✓" : "•"} {rule.label}
+                  </span>
+                );
+              })}
+            </div>
 
-        <button type="submit" disabled={loading || !passwordValid}>
-          {loading ? "Resetting..." : "Reset Password"}
-        </button>
-      </form>
+            <button type="submit" disabled={loading || !passwordValid}>
+              {loading ? "Resetting..." : "Reset Password"}
+            </button>
+          </form>
 
-      <FormMessage error={error} status={status} />
+          <FormMessage error={error} status={status} />
+        </>
+      ) : (
+        <FormMessage error="This reset link is missing its token. Request a new reset link." />
+      )}
 
       <p className="auth-link-row">
         <a href="#signin">Back to Sign in</a>
@@ -271,20 +203,46 @@ function ResetSuccessPage() {
     <AuthCard
       eyebrow="ALL SET"
       title="Password reset successful"
-      subtitle="Your password has been updated in this frontend demo."
+      subtitle="Your password has been updated."
     >
       <div className="success-icon" aria-hidden="true">✓</div>
       <p className="success-copy">
-        Demo complete — no account or password was changed on a server.
+        You can now sign in with your new password.
       </p>
       <a className="primary-link-button" href="#signin">Back to Login</a>
     </AuthCard>
   );
 }
 
-export default function PasswordResetFlow({ page }) {
+function removeResetTokenFromLocation() {
+  const url = new URL(window.location.href);
+  let tokenRemoved = url.searchParams.has("token");
+  url.searchParams.delete("token");
+
+  const fragment = url.hash.slice(1);
+  const queryIndex = fragment.indexOf("?");
+  if (queryIndex !== -1) {
+    const route = fragment.slice(0, queryIndex);
+    const params = new URLSearchParams(fragment.slice(queryIndex + 1));
+    if (params.has("token")) {
+      params.delete("token");
+      const remainingParams = params.toString();
+      url.hash = `${route}${remainingParams ? `?${remainingParams}` : ""}`;
+      tokenRemoved = true;
+    }
+  }
+
+  if (tokenRemoved) {
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }
+}
+
+export default function PasswordResetFlow({ page, token }) {
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -292,17 +250,12 @@ export default function PasswordResetFlow({ page }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [resendCountdown, setResendCountdown] = useState(30);
 
   useEffect(() => {
-    if (page !== "verify-otp" || resendCountdown <= 0) return undefined;
-
-    const timer = window.setTimeout(() => {
-      setResendCountdown((seconds) => seconds - 1);
-    }, 1000);
-
-    return () => window.clearTimeout(timer);
-  }, [page, resendCountdown]);
+    if (page === "reset-password" && token) {
+      removeResetTokenFromLocation();
+    }
+  }, [page, token]);
 
   function navigate(route) {
     setError("");
@@ -322,33 +275,14 @@ export default function PasswordResetFlow({ page }) {
     }
 
     setLoading(true);
-    await wait();
-    navigate("verify-otp");
-  }
-
-  async function handleVerifySubmit(event) {
-    event.preventDefault();
-    setError("");
-    setStatus("");
-
-    if (!/^\d{6}$/.test(otp)) {
-      setError("Enter a complete 6-digit verification code.");
-      return;
+    try {
+      const response = await requestPasswordReset(email.trim());
+      setStatus(response.message);
+    } catch (requestError) {
+      setError(requestError.message || "Could not request a password reset.");
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(true);
-    await wait();
-    navigate("reset-password");
-  }
-
-  async function handleResend() {
-    setError("");
-    setStatus("");
-    setLoading(true);
-    await wait();
-    setLoading(false);
-    setResendCountdown(30);
-    setStatus("Demo resend completed. No email was sent.");
   }
 
   async function handleResetSubmit(event) {
@@ -366,9 +300,20 @@ export default function PasswordResetFlow({ page }) {
       return;
     }
 
+    if (!token) {
+      setError("This reset link is missing its token. Request a new reset link.");
+      return;
+    }
+
     setLoading(true);
-    await wait();
-    navigate("password-reset-success");
+    try {
+      await resetPassword(token, password);
+      navigate("password-reset-success");
+    } catch (requestError) {
+      setError(requestError.message || "Could not reset the password.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   if (page === "forgot-password") {
@@ -384,24 +329,10 @@ export default function PasswordResetFlow({ page }) {
     );
   }
 
-  if (page === "verify-otp") {
-    return (
-      <VerifyOtpPage
-        otp={otp}
-        setOtp={setOtp}
-        loading={loading}
-        error={error}
-        status={status}
-        resendCountdown={resendCountdown}
-        onSubmit={handleVerifySubmit}
-        onResend={handleResend}
-      />
-    );
-  }
-
   if (page === "reset-password") {
     return (
       <ResetPasswordPage
+        hasToken={Boolean(token)}
         password={password}
         setPassword={setPassword}
         confirmPassword={confirmPassword}
