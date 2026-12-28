@@ -1,0 +1,31 @@
+# Template only. Render the placeholders using the approved deployment secret
+# process, then mount the generated config.yaml read-only. Never mount this
+# file directly or commit a rendered config.
+apisix:
+  node_listen: 9080
+
+deployment:
+  role: traditional
+
+  role_traditional:
+    config_provider: etcd
+
+  admin:
+    admin_listen:
+      ip: 0.0.0.0
+      port: 9180
+
+    allow_admin:
+      - __APPROVED_ADMIN_NETWORK__
+
+    admin_key:
+      - name: admin
+        key: __RENDER_FROM_SECRET_MANAGER__
+        role: admin
+
+  etcd:
+    host:
+      - "http://etcd:2379"
+
+    prefix: "/apisix"
+    timeout: 30
