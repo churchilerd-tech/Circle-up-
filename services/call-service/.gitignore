@@ -1,0 +1,25 @@
+# Environment variables
+.env
+.env.*
+
+# Keep example configuration
+!.env.example
+
+# Python virtual environment
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Certificates
+certs/
+
+# Private keys only
+*.key
+*_private.pem
+
+# Test and coverage files
+.pytest_cache/
+.coverage
+htmlcov/

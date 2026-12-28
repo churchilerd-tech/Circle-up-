@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+alembic
+pydantic
+pydantic-settings
+python-dotenv
+python-jose[cryptography]
+grpcio
+grpcio-tools
+httpx
+livekit
+livekit-api
