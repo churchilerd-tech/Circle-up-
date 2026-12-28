@@ -2,7 +2,7 @@ import os
 import socket
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -130,6 +130,30 @@ class MutualTlsTests(unittest.TestCase):
                 usage=ExtendedKeyUsageOID.CLIENT_AUTH,
             )
 
+            (
+                cls.group_client_cert_path,
+                cls.group_client_key_path,
+            ) = _make_leaf(
+                cls.pki_directory,
+                "group-test-client",
+                trusted_ca_key,
+                trusted_ca,
+                uri_names=("spiffe://circleup/group-service",),
+                usage=ExtendedKeyUsageOID.CLIENT_AUTH,
+            )
+
+            (
+                cls.unknown_client_cert_path,
+                cls.unknown_client_key_path,
+            ) = _make_leaf(
+                cls.pki_directory,
+                "unknown-test-client",
+                trusted_ca_key,
+                trusted_ca,
+                uri_names=("spiffe://circleup/unknown-service",),
+                usage=ExtendedKeyUsageOID.CLIENT_AUTH,
+            )
+
             untrusted_ca_key, untrusted_ca = _make_ca(
                 cls.pki_directory,
                 "circleup-untrusted-test-ca",
@@ -153,14 +177,20 @@ class MutualTlsTests(unittest.TestCase):
 
             def session_factory() -> Mock:
                 session = Mock()
-                session.query.return_value.filter.return_value.first.return_value = (
-                    SimpleNamespace(
+                def find_user():
+                    expression = session.query.return_value.filter.call_args.args[0]
+                    if expression.right.value == "missing@example.test":
+                        return None
+                    return SimpleNamespace(
                         id=12,
                         username="circle-user",
                         email="user@example.test",
+                        dob=date(2010, 8, 15),
+                        parent_email="parent@example.test",
                         token_version=3,
                     )
-                )
+
+                session.query.return_value.filter.return_value.first.side_effect = find_user
                 session.execute.return_value.fetchone.return_value = None
                 return session
 
@@ -193,8 +223,8 @@ class MutualTlsTests(unittest.TestCase):
         )
         try:
             with self.assertRaises(grpc.RpcError):
-                user_pb2_grpc.UserServiceStub(channel).GetUser(
-                    user_pb2.GetUserRequest(user_id=12),
+                user_pb2_grpc.UserServiceStub(channel).GetUserById(
+                    user_pb2.GetUserByIdRequest(user_id="12"),
                     timeout=5,
                 )
         finally:
@@ -210,8 +240,12 @@ class MutualTlsTests(unittest.TestCase):
         )
         try:
             stub = user_pb2_grpc.UserServiceStub(channel)
-            response = stub.GetUser(
-                user_pb2.GetUserRequest(user_id=12),
+            response = stub.GetUserById(
+                user_pb2.GetUserByIdRequest(user_id="12"),
+                timeout=5,
+            )
+            email_response = stub.GetUserByEmail(
+                user_pb2.GetUserByEmailRequest(email=" USER@example.test "),
                 timeout=5,
             )
             token_response = stub.CheckTokenRevocation(
@@ -225,9 +259,63 @@ class MutualTlsTests(unittest.TestCase):
         finally:
             channel.close()
 
-        self.assertEqual(response.user_id, 12)
-        self.assertEqual(response.username, "circle-user")
+        self.assertEqual(response.user.user_id, "12")
+        self.assertEqual(response.user.username, "circle-user")
+        self.assertEqual(email_response.user.user_id, "12")
+        self.assertEqual(email_response.user.email, "user@example.test")
+        self.assertEqual(email_response.user.dob, "2010-08-15")
+        self.assertEqual(email_response.user.parent_email, "parent@example.test")
         self.assertTrue(token_response.valid)
+
+    def test_unregistered_email_returns_not_found(self) -> None:
+        channel = create_secure_channel(
+            f"localhost:{self.port}",
+            self.client_cert_path,
+            self.client_key_path,
+            self.root_ca_path,
+            options=(("grpc.ssl_target_name_override", "user-service"),),
+        )
+        try:
+            stub = user_pb2_grpc.UserServiceStub(channel)
+            with self.assertRaises(grpc.RpcError) as error:
+                stub.GetUserByEmail(
+                    user_pb2.GetUserByEmailRequest(
+                        email="missing@example.test"
+                    ),
+                    timeout=5,
+                )
+            self.assertEqual(
+                error.exception.code(),
+                grpc.StatusCode.NOT_FOUND,
+            )
+        finally:
+            channel.close()
+
+    def test_group_service_identity_and_user_rpc_succeed(self) -> None:
+        channel = create_secure_channel(
+            f"localhost:{self.port}",
+            self.group_client_cert_path,
+            self.group_client_key_path,
+            self.root_ca_path,
+            options=(("grpc.ssl_target_name_override", "user-service"),),
+        )
+        try:
+            response = user_pb2_grpc.UserServiceStub(channel).GetUserById(
+                user_pb2.GetUserByIdRequest(user_id="12"),
+                timeout=5,
+            )
+        finally:
+            channel.close()
+
+        self.assertEqual(response.user.user_id, "12")
+
+    def test_unknown_trusted_client_identity_is_rejected(self) -> None:
+        credentials = grpc.ssl_channel_credentials(
+            root_certificates=self.root_ca_path.read_bytes(),
+            private_key=self.unknown_client_key_path.read_bytes(),
+            certificate_chain=self.unknown_client_cert_path.read_bytes(),
+        )
+        self._invoke_and_expect_tls_failure(credentials)
 
     def test_client_without_certificate_is_rejected(self) -> None:
         credentials = grpc.ssl_channel_credentials(
