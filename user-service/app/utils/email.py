@@ -40,7 +40,9 @@ CircleUp Team
     with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
         server.starttls()
         server.login(smtp_username, smtp_password)
-        server.send_message(message)
+        refused_recipients = server.send_message(message)
+        if refused_recipients:
+            raise smtplib.SMTPRecipientsRefused(refused_recipients)
 
 
 def send_email_verification_email(to_email: str, verification_link: str):
@@ -78,4 +80,6 @@ CircleUp Team
     with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
         server.starttls()
         server.login(smtp_username, smtp_password)
-        server.send_message(message)
+        refused_recipients = server.send_message(message)
+        if refused_recipients:
+            raise smtplib.SMTPRecipientsRefused(refused_recipients)

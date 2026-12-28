@@ -127,6 +127,52 @@ class EmailVerificationEndpointTests(unittest.TestCase):
         self.assertEqual(context.exception.status_code, 403)
         self.assertEqual(context.exception.detail, "Email verification pending")
 
+    def test_registration_rejects_duplicate_email(self):
+        registration = main.UserCreate(
+            username="existing-user",
+            email="person@example.com",
+            password="StrongPassword123",
+            dob=datetime.now().date().replace(year=datetime.now().year - 20),
+        )
+
+        with self.assertRaises(HTTPException) as context:
+            main.register_user(
+                registration,
+                FakeSession(User(email="person@example.com")),
+            )
+
+        self.assertEqual(context.exception.status_code, 400)
+        self.assertEqual(context.exception.detail, "Email already registered")
+
+    def test_login_rejects_unknown_email_and_wrong_password(self):
+        with self.assertRaises(HTTPException) as unknown_email:
+            main.login_user(
+                main.UserLogin(
+                    email="unknown@example.com",
+                    password="StrongPassword123",
+                ),
+                FakeSession(None),
+            )
+
+        self.assertEqual(unknown_email.exception.status_code, 401)
+
+        current_user = User(
+            id=1,
+            email="person@example.com",
+            password=main.hash_password("StrongPassword123"),
+            email_verified=True,
+        )
+        with self.assertRaises(HTTPException) as wrong_password:
+            main.login_user(
+                main.UserLogin(
+                    email="person@example.com",
+                    password="WrongPassword123",
+                ),
+                FakeSession(current_user),
+            )
+
+        self.assertEqual(wrong_password.exception.status_code, 401)
+
     def test_login_after_verification_succeeds(self):
         current_user = User(
             id=1,
