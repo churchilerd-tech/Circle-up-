@@ -1,0 +1,38 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environment
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Private keys
+*.key
+*.pem
+
+# Certificates and certificate requests
+*.crt
+*.cer
+*.csr
+*.p12
+*.pfx
+
+# Test and coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.bak
+# Allow JWT public key (safe to commit)
+!app/core/public_key.pem
