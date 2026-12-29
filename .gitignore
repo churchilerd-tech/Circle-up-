@@ -1,0 +1,25 @@
+﻿# Python cache and test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Certificates and private keys
+**/certs/
+**/keys/
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+
+# Virtual environments
+.venv/
+venv/

@@ -1,3 +1,5 @@
+import grpc
+from app.core.grpc_clients import check_token_revocation
 
 from pathlib import Path
 
@@ -70,26 +72,38 @@ def decode_access_token(token: str) -> dict:
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)
 ):
-    if credentials is None:
+    if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication token is required",
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-    if credentials.scheme.lower() != "bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication scheme",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
-
     try:
-        return decode_access_token(credentials.credentials)
-
-    except ValueError:
+        user = decode_access_token(credentials.credentials)
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"}
         )
+
+    try:
+        is_valid = check_token_revocation(
+            jti=user["jti"],
+            user_id=user["user_id"],
+            token_version=user["token_version"],
+        )
+        if not is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been revoked",
+                headers={"WWW-Authenticate": "Bearer"}
+            )
+    except grpc.RpcError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="User authentication service is unavailable"
+        )
+
+    return user

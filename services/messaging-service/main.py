@@ -1,7 +1,26 @@
+import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends
 
 from app.core.auth import get_current_user
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    grpc_server = None
+
+    if os.getenv("GRPC_ENABLED", "false").lower() == "true":
+        from app.grpc.server import create_messaging_grpc_server
+
+        grpc_server = create_messaging_grpc_server()
+        grpc_server.start()
+
+    try:
+        yield
+    finally:
+        if grpc_server is not None:
+            grpc_server.stop(grace=5).wait()
 
 
 app = FastAPI(
@@ -11,6 +30,7 @@ app = FastAPI(
     docs_url="/messaging/docs",
     redoc_url="/messaging/redoc",
     openapi_url="/messaging/openapi.json",
+    lifespan=lifespan,
 )
 
 
@@ -39,7 +59,6 @@ def get_my_profile(
     }
 
 
-
 from app.routes.conversation import router as conversation_router
 app.include_router(conversation_router)
 
@@ -48,5 +67,6 @@ app.include_router(message_router)
 
 from app.routes.receipt import router as receipt_router
 app.include_router(receipt_router)
+
 from app.routes.websocket import router as websocket_router
 app.include_router(websocket_router)

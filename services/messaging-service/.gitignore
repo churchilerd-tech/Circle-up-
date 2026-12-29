@@ -11,3 +11,11 @@ private.pem
 *.key
 *.p12
 *.pfx
+# Local TLS certificates and private keys
+certs/
+keys/
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
