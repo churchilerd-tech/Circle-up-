@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package circleup.notification.v1;
+
+service NotificationService {
+    rpc SendEmailNotification(SendEmailNotificationRequest)
+        returns (SendEmailNotificationResponse);
+}
+
+message SendEmailNotificationRequest {
+    repeated string recipient_user_ids = 1;
+    string notification_type = 2;
+    string subject = 3;
+    string message = 4;
+    string source_service = 5;
+    string idempotency_key = 6;
+}
+
+message SendEmailNotificationResponse {
+    bool success = 1;
+    int32 emails_sent = 2;
+    int32 emails_failed = 3;
+    string message = 4;
+}
