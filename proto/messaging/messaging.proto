@@ -1,0 +1,127 @@
+
+syntax = "proto3";
+
+package circleup.messaging.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Messaging Service gRPC contract.
+service MessagingService {
+  // Conversations
+  rpc CreatePrivateConversation(CreatePrivateConversationRequest) returns (Conversation);
+  rpc CreateGroupConversation(CreateGroupConversationRequest) returns (Conversation);
+  rpc GetUserConversations(GetUserConversationsRequest) returns (ConversationList);
+  rpc GetUserInbox(GetUserInboxRequest) returns (InboxList);
+
+  // Messages
+  rpc SendMessage(SendMessageRequest) returns (Message);
+  rpc GetConversationMessages(GetConversationMessagesRequest) returns (MessageList);
+  rpc EditMessage(EditMessageRequest) returns (Message);
+  rpc DeleteMessage(DeleteMessageRequest) returns (Message);
+
+  // Message receipts
+  rpc MarkMessageDelivered(MessageReceiptRequest) returns (MessageReceipt);
+  rpc MarkMessageRead(MessageReceiptRequest) returns (MessageReceipt);
+  rpc GetConversationReceipts(GetConversationReceiptsRequest) returns (ReceiptList);
+}
+
+// Conversation response
+message Conversation {
+  int64 id = 1;
+  string conversation_type = 2;
+  optional int64 group_id = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+}
+
+message ConversationList {
+  repeated Conversation conversations = 1;
+}
+
+// Conversation inbox response
+message ConversationInbox {
+  int64 id = 1;
+  string conversation_type = 2;
+  optional int64 group_id = 3;
+  optional string participant_id = 4;
+  optional string last_message = 5;
+  optional string last_message_sender_id = 6;
+  optional google.protobuf.Timestamp last_message_at = 7;
+  int32 unread_count = 8;
+}
+
+message InboxList {
+  repeated ConversationInbox conversations = 1;
+}
+
+// Message response
+message Message {
+  int64 id = 1;
+  int64 conversation_id = 2;
+  string sender_id = 3;
+  string content = 4;
+  string message_type = 5;
+  google.protobuf.Timestamp created_at = 6;
+  optional google.protobuf.Timestamp edited_at = 7;
+  optional google.protobuf.Timestamp deleted_at = 8;
+}
+
+message MessageList {
+  repeated Message messages = 1;
+}
+
+// Message receipt response
+message MessageReceipt {
+  int64 id = 1;
+  int64 message_id = 2;
+  string user_id = 3;
+  optional google.protobuf.Timestamp delivered_at = 4;
+  optional google.protobuf.Timestamp read_at = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message ReceiptList {
+  repeated MessageReceipt receipts = 1;
+}
+
+// Conversation requests
+message CreatePrivateConversationRequest {
+  string participant_id = 1;
+}
+
+message CreateGroupConversationRequest {
+  int64 group_id = 1;
+  repeated string member_ids = 2;
+}
+
+message GetUserConversationsRequest {}
+
+message GetUserInboxRequest {}
+
+// Message requests
+message SendMessageRequest {
+  int64 conversation_id = 1;
+  string content = 2;
+}
+
+message GetConversationMessagesRequest {
+  int64 conversation_id = 1;
+}
+
+message EditMessageRequest {
+  int64 message_id = 1;
+  string content = 2;
+}
+
+message DeleteMessageRequest {
+  int64 message_id = 1;
+}
+
+// Receipt requests
+message MessageReceiptRequest {
+  int64 message_id = 1;
+}
+
+message GetConversationReceiptsRequest {
+  int64 conversation_id = 1;
+}

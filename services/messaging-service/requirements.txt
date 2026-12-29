@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+python-dotenv
+alembic
+python-jose[cryptography]
+# gRPC
+grpcio==1.86.1
+protobuf>=7.35.1,<8
+-r ../../common/grpc/requirements.txt
