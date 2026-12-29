@@ -1,3 +1,4 @@
+
 services:
   user-service:
     build:
@@ -55,6 +56,29 @@ services:
     depends_on:
       - user-service
 
+  group-service:
+    build:
+      context: .
+      dockerfile: services/group-service/Dockerfile
+    environment:
+      USER_SERVICE_GRPC_TARGET: user-service:50051
+      GRPC_CLIENT_CERT_PATH: /run/secrets/group-client-cert
+      GRPC_CLIENT_KEY_PATH: /run/secrets/group-client-key
+      GRPC_ROOT_CA_PATH: /run/secrets/root-ca-cert
+    expose:
+      - "8005"
+    secrets:
+      - source: root-ca-cert
+        target: /run/secrets/root-ca-cert
+      - source: group-client-cert
+        target: /run/secrets/group-client-cert
+      - source: group-client-key
+        target: /run/secrets/group-client-key
+    networks:
+      - circleup-internal
+    depends_on:
+      - user-service
+
 networks:
   circleup-internal:
     name: circleup-internal
@@ -66,7 +90,7 @@ secrets:
   user-jwt-public-key:
     file: ${CIRCLEUP_JWT_PUBLIC_KEY_FILE:-C:/ProgramData/CircleUp/jwt/public.pem}
   root-ca-cert:
-    file: ${CIRCLEUP_ROOT_CA_CERT_FILE:-C:/ProgramData/CircleUp/pki/root-ca.crt}
+    file: ${CIRCLEUP_ROOT_CA_CERT_FILE:-C:/ProgramData/CircleUp/pki/ca/root-ca.crt}
   user-server-cert:
     file: ${CIRCLEUP_USER_SERVER_CERT_FILE:-C:/ProgramData/CircleUp/pki/services/user-service/server.crt}
   user-server-key:
@@ -75,3 +99,8 @@ secrets:
     file: ${CIRCLEUP_COLLAB_CLIENT_CERT_FILE:-C:/ProgramData/CircleUp/pki/services/collaboration-service/client.crt}
   collaboration-client-key:
     file: ${CIRCLEUP_COLLAB_CLIENT_KEY_FILE:-C:/ProgramData/CircleUp/pki/services/collaboration-service/client.key}
+  group-client-cert:
+    file: ${CIRCLEUP_GROUP_CLIENT_CERT_FILE:-C:/ProgramData/CircleUp/pki/services/group-service/client.crt}
+  group-client-key:
+    file: ${CIRCLEUP_GROUP_CLIENT_KEY_FILE:-C:/ProgramData/CircleUp/pki/services/group-service/client.key}
+

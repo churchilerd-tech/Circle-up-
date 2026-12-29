@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 
 import grpc
 
@@ -8,11 +8,16 @@ from common.grpc.interceptors import RequestInterceptor
 from common.grpc.server import create_secure_server
 from proto.user import user_pb2_grpc
 
-COLLABORATION_CLIENT_URI_SAN = b"spiffe://circleup/collaboration-service"
+
+ALLOWED_CLIENT_URI_SANS = {
+    b"spiffe://circleup/collaboration-service",
+    b"spiffe://circleup/group-service",
+}
 
 
-def authorize_collaboration_client(method: str, context: grpc.ServicerContext) -> None:
+def authorize_service_client(method: str, context: grpc.ServicerContext) -> None:
     identity_key = context.peer_identity_key()
+
     if identity_key is None:
         context.abort(
             grpc.StatusCode.UNAUTHENTICATED,
@@ -26,7 +31,7 @@ def authorize_collaboration_client(method: str, context: grpc.ServicerContext) -
         )
 
     identities = context.peer_identities() or ()
-    if COLLABORATION_CLIENT_URI_SAN not in identities:
+    if not ALLOWED_CLIENT_URI_SANS.intersection(identities):
         context.abort(
             grpc.StatusCode.PERMISSION_DENIED,
             "Client certificate identity is not authorized",
@@ -43,9 +48,7 @@ def create_user_grpc_server(
     interceptors: tuple[grpc.ServerInterceptor, ...] = (),
     session_factory: SessionFactory = SessionLocal,
 ) -> grpc.Server:
-    authorization_interceptor = RequestInterceptor(
-        authorize_collaboration_client
-    )
+    authorization_interceptor = RequestInterceptor(authorize_service_client)
     server = create_secure_server(
         bind_address,
         server_cert_path,

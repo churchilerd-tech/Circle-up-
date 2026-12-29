@@ -41,3 +41,4 @@ certs/
 .idea/
 .DS_Store
 Thumbs.db
+!services/group-service/app/core/keys/public.pem

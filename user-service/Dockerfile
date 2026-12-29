@@ -10,8 +10,10 @@ RUN pip install --no-cache-dir -r user-service/requirements.txt
 COPY user-service/app/ user-service/app/
 COPY common/ common/
 COPY proto/ proto/
+RUN mkdir -p /app/user-service/keys \
+    && touch /app/user-service/keys/private.pem \
+              /app/user-service/keys/public.pem
 
-RUN mkdir -p /app/user-service/keys
 
 ENV PYTHONPATH=/app
 
