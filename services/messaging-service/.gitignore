@@ -1,21 +1,24 @@
-﻿.env
+.env
 .env.*
 !.env.example
+
 .venv/
 venv/
 __pycache__/
 *.py[cod]
 *.backup
+
+# Private keys and local TLS certificates
 private.pem
 **/private.pem
 *.key
 *.p12
 *.pfx
-# Local TLS certificates and private keys
-certs/
-keys/
-*.pem
 *.crt
 *.cer
-*.p12
-*.pfx
+certs/
+keys/
+
+# Allow the public JWT verification key
+!app/core/keys/
+!app/core/keys/public.pem
