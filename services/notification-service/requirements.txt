@@ -1,4 +1,4 @@
-﻿fastapi
+fastapi
 uvicorn[standard]
 sqlalchemy
 psycopg[binary]
@@ -6,6 +6,7 @@ alembic
 pydantic
 pydantic-settings
 python-dotenv
+httpx
 grpcio
 grpcio-tools
 python-jose[cryptography]
