@@ -165,7 +165,10 @@ function SignupPage() {
 }
 
 function App() {
-  const [showIntro, setShowIntro] = useState(() => !window.localStorage.getItem("circleup.loggedIn"));
+  const [showIntro, setShowIntro] = useState(() =>
+    !window.localStorage.getItem("circleup.loggedIn") &&
+    hashPage() !== "status-page"
+  );
   const [launching, setLaunching] = useState(false);
   const [flow, setFlow] = useState("");
 

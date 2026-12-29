@@ -71,34 +71,48 @@ function GroupForm({ initial = {}, onSubmit, onCancel, submitLabel, canEditSetti
     <form className="panel group-form" onSubmit={submit}>
       <h2>{submitLabel === "Create Group" ? "Create a group" : "Edit group"}</h2>
       <ErrorMessage message={error} />
-      <label htmlFor="group-name">Group name</label>
-      <input id="group-name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required />
-      <label htmlFor="group-description">Description</label>
-      <textarea id="group-description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
-      <div className="group-picture-field">
-        <GroupImage group={{ name: form.name || "Group", picture: form.picture, color: "#7463a8" }} />
-        <label className="upload-button" htmlFor="group-picture">
-          Choose profile image
-          <input id="group-picture" type="file" accept="image/*" onChange={(event) =>
-            readImage(event.target.files?.[0], (picture) => setForm({ ...form, picture }), setError)
-          } />
-        </label>
-      </div>
-      <label htmlFor="group-capacity">Group capacity (1-50, including owners)</label>
-      <input id="group-capacity" type="number" min="1" max="50" value={form.capacity} onChange={(event) => setForm({ ...form, capacity: event.target.value })} required />
-      {submitLabel !== "Create Group" && canEditSettings && (
+      <fieldset className="group-info-fieldset">
+        <legend>Group Information</legend>
+        <label htmlFor="group-name">Group Name <span className="required-text">(required)</span></label>
+        <input id="group-name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required />
+        <label htmlFor="group-description">Group Description <span className="optional-text">(optional)</span></label>
+        <textarea id="group-description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
+        <span id="group-picture-description" className="field-label">
+          Group Profile Image <span className="optional-text">(optional)</span>
+        </span>
+        <div className="group-picture-field">
+          <GroupImage group={{ name: form.name || "Group", picture: form.picture, color: "#7463a8" }} />
+          <label className="upload-button" htmlFor="group-picture">
+            Choose profile image
+            <input id="group-picture" type="file" accept="image/*" aria-describedby="group-picture-description" onChange={(event) =>
+              readImage(event.target.files?.[0], (picture) => setForm({ ...form, picture }), setError)
+            } />
+          </label>
+        </div>
+      </fieldset>
+      {canEditSettings && (
         <fieldset className="settings-fieldset">
-          <legend>Group settings</legend>
+          <legend>Group Rules</legend>
+          <label htmlFor="group-capacity">Maximum Members <span className="field-help">(1-50, including owners)</span></label>
+          <input id="group-capacity" type="number" min="1" max="50" value={form.capacity} onChange={(event) => setForm({ ...form, capacity: event.target.value })} required />
           {[
-            ["membersCanInvite", "Allow members to invite users"],
-            ["membersCanLeave", "Allow members to leave"],
-            ["membersCanEdit", "Allow members to edit group details"],
+            ["membersCanInvite", "Allow Members to Send Invitations"],
+            ["membersCanLeave", "Allow Members to Leave the Group"],
+            ["membersCanEdit", "Allow Members to Edit Group Details"],
           ].map(([key, label]) => (
-            <label className="checkbox-row" key={key}>
-              <input type="checkbox" checked={form.settings[key]} onChange={(event) =>
+            <label className="settings-toggle" key={key}>
+              <span>{label}</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={form.settings[key]}
+                aria-label={`${label}: ${form.settings[key] ? "On" : "Off"}`}
+                onChange={(event) =>
                 setForm({ ...form, settings: { ...form.settings, [key]: event.target.checked } })
-              } />
-              {label}
+                }
+              />
+              <span className="toggle-track" aria-hidden="true" />
+              <span className="toggle-value" aria-hidden="true">{form.settings[key] ? "On" : "Off"}</span>
             </label>
           ))}
         </fieldset>
@@ -396,7 +410,7 @@ export function GroupsPage({ onOpenChat }) {
     group={selected}
     onBack={() => setSelected(null)}
     onRefresh={() => refresh(selected.id)}
-    onDeleted={() => { setSelected(null); refresh(); }}
+    onDeleted={() => { setSelected(null); refresh(null); }}
     onOpenChat={onOpenChat}
   />;
 

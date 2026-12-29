@@ -49,6 +49,14 @@ Set `VITE_USER_SERVICE_URL` to override the gateway base URL. Set
 `VITE_PROFILE_API_MODE=mock` only for local UI development; that mode stores
 the profile in localStorage.
 
+### Status page handoff
+
+The reusable `StatusPage` component is presentation-only. The User Service
+owner remains responsible for verification processing and for supplying the
+result state. The frontend still needs confirmation that direct verification
+links can bypass the existing intro screen and reach the expected status
+screen in a fresh browser session.
+
 ## Group Service
 
 The frontend reads `VITE_GROUP_SERVICE_URL` and uses the mock Group Service

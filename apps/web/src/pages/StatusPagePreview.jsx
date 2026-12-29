@@ -19,6 +19,7 @@ export default function StatusPagePreview() {
             key={item.id}
             type="button"
             aria-pressed={state === item.id}
+            aria-label={`Show ${item.label} status`}
             className={state === item.id ? "status-preview-button status-preview-button--active" : "status-preview-button"}
             onClick={() => setState(item.id)}
           >
@@ -29,6 +30,7 @@ export default function StatusPagePreview() {
       <StatusPage
         state={state}
         actionLabel={state === "pending" ? "Check again" : "Continue"}
+        actionAriaLabel={state === "pending" ? "Check pending status again" : "Continue from status page"}
         onAction={() => setState(state === "expired" ? "success" : "pending")}
       />
     </div>
