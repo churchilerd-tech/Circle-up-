@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 
 from livekit import api
 
@@ -6,7 +7,7 @@ from app.core.config import settings
 
 
 def validate_livekit_config():
-    """Check whether the required LiveKit credentials are configured."""
+    """Validate LiveKit credentials."""
 
     if not settings.LIVEKIT_URL:
         raise ValueError("LIVEKIT_URL is not configured")
@@ -19,13 +20,17 @@ def validate_livekit_config():
 
 
 def generate_room_name():
-    """Generate a unique room name for each call."""
+    """Generate a unique room name."""
 
     return f"circleup-call-{uuid.uuid4().hex}"
 
 
-def generate_access_token(user_id: str, room_name: str) -> str:
-    """Generate a LiveKit access token for a call participant."""
+def generate_access_token(
+    user_id: str,
+    room_name: str,
+    ttl_minutes: int = 15
+) -> str:
+    """Generate a short-lived LiveKit participant token."""
 
     validate_livekit_config()
 
@@ -35,6 +40,9 @@ def generate_access_token(user_id: str, room_name: str) -> str:
     if not room_name or not room_name.strip():
         raise ValueError("Room name cannot be empty")
 
+    if ttl_minutes < 1:
+        raise ValueError("Token expiry must be at least one minute")
+
     token = api.AccessToken(
         settings.LIVEKIT_API_KEY,
         settings.LIVEKIT_API_SECRET
@@ -42,6 +50,8 @@ def generate_access_token(user_id: str, room_name: str) -> str:
 
     token.with_identity(user_id)
     token.with_name(user_id)
+
+    token.with_ttl(timedelta(minutes=ttl_minutes))
 
     token.with_grants(
         api.VideoGrants(
@@ -60,7 +70,7 @@ async def create_livekit_room(
     room_name: str,
     max_participants: int = 10
 ):
-    """Create a room in LiveKit."""
+    """Create a LiveKit room."""
 
     validate_livekit_config()
 
@@ -77,15 +87,13 @@ async def create_livekit_room(
     )
 
     try:
-        room = await client.room.create_room(
+        return await client.room.create_room(
             api.CreateRoomRequest(
                 name=room_name,
                 empty_timeout=300,
                 max_participants=max_participants
             )
         )
-
-        return room
 
     finally:
         await client.aclose()
@@ -128,13 +136,9 @@ async def delete_livekit_room(room_name: str):
     )
 
     try:
-        response = await client.room.delete_room(
-            api.DeleteRoomRequest(
-                room=room_name
-            )
+        return await client.room.delete_room(
+            api.DeleteRoomRequest(room=room_name)
         )
-
-        return response
 
     finally:
         await client.aclose()

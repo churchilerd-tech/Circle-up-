@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from app.routes.call_routes import router as call_router
+from app.routes.webhook_routes import router as webhook_router
 
 
 app = FastAPI(
@@ -10,7 +11,9 @@ app = FastAPI(
 )
 
 
+# Register API routers
 app.include_router(call_router)
+app.include_router(webhook_router)
 
 
 @app.get("/")
@@ -23,7 +26,8 @@ def home():
             "Group Audio Calls",
             "Group Video Calls",
             "Call Participant Management",
-            "LiveKit Integration"
+            "LiveKit Integration",
+            "LiveKit Webhook Processing"
         ]
     }
 
