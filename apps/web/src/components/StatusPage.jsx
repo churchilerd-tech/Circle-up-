@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 const statusContent = {
   success: {
@@ -34,13 +34,19 @@ export default function StatusPage({
   actionLabel = "Continue",
   actionAriaLabel,
   onAction,
+  focusHeading = false,
 }) {
   const normalizedState = statusContent[state] ? state : "success";
   const content = statusContent[normalizedState];
   const statusHeading = heading || content.heading;
   const statusMessage = message || content.message;
   const headingId = useId();
-  const isError = normalizedState === "error";
+  const urgentStatus = normalizedState === "error" || normalizedState === "expired";
+  const headingRef = useRef(null);
+
+  useEffect(() => {
+    if (focusHeading) headingRef.current?.focus();
+  }, [focusHeading]);
 
   return (
     <main className={`status-page status-page--${normalizedState}`}>
@@ -57,11 +63,17 @@ export default function StatusPage({
           {content.icon}
         </div>
         <div
-          role={isError ? "alert" : "status"}
-          aria-live={isError ? "assertive" : "polite"}
+          role={urgentStatus ? "alert" : "status"}
+          aria-live={urgentStatus ? "assertive" : "polite"}
           aria-atomic="true"
         >
-          <h1 id={headingId}>{statusHeading}</h1>
+          <h1
+            id={headingId}
+            ref={headingRef}
+            tabIndex={focusHeading ? -1 : undefined}
+          >
+            {statusHeading}
+          </h1>
           <p className="status-message">{statusMessage}</p>
         </div>
         {onAction && (

@@ -9,11 +9,15 @@ const previewStates = [
 ];
 
 export default function StatusPagePreview() {
-  const [state, setState] = useState("success");
+  const [state, setState] = useState("pending");
 
   return (
     <div className="status-preview">
-      <div className="status-preview-controls" aria-label="Status page preview">
+      <div
+        className="status-preview-controls"
+        role="group"
+        aria-label="Status page preview"
+      >
         {previewStates.map((item) => (
           <button
             key={item.id}
@@ -31,7 +35,7 @@ export default function StatusPagePreview() {
         state={state}
         actionLabel={state === "pending" ? "Check again" : "Continue"}
         actionAriaLabel={state === "pending" ? "Check pending status again" : "Continue from status page"}
-        onAction={() => setState(state === "expired" ? "success" : "pending")}
+        onAction={() => setState("pending")}
       />
     </div>
   );

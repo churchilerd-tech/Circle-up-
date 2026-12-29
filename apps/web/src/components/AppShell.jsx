@@ -18,7 +18,16 @@ const navItems = [
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
 
-export default function AppShell({ page, onNavigate, user, language, children }) {
+export default function AppShell({
+  page,
+  onNavigate,
+  onLogout,
+  logoutError,
+  loggingOut,
+  user,
+  language,
+  children,
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   function navigate(id) {
@@ -86,8 +95,12 @@ export default function AppShell({ page, onNavigate, user, language, children })
               onOpenSettings={() => onNavigate("settings")}
             />
             <UserAvatar name={user.username || user.name} picture={user.avatarUrl || user.picture} size="small" />
+            <button type="button" className="text-button" onClick={onLogout} disabled={loggingOut}>
+              {loggingOut ? "Signing out…" : "Sign out"}
+            </button>
           </div>
         </header>
+        {logoutError && <p className="form-message form-message--error" role="alert">{logoutError}</p>}
         <main className="content">{children}</main>
       </div>
     </div>
