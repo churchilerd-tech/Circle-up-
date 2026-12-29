@@ -58,15 +58,30 @@ services:
 
   group-service:
     build:
-      context: .
+      context: ../Circle-up-
       dockerfile: services/group-service/Dockerfile
+    env_file:
+      - ../Circle-up-/services/group-service/.env
     environment:
+      GRPC_ENABLED: "true"
+      GRPC_BIND_ADDRESS: "0.0.0.0"
+      GRPC_PORT: "50052"
+      GRPC_SERVER_CERT: /run/circleup/certs/group_server_cert.pem
+      GRPC_SERVER_KEY: /run/circleup/certs/group_server_key.pem
+      GRPC_ROOT_CA: /run/circleup/certs/root_ca_cert.pem
+
       USER_SERVICE_GRPC_TARGET: user-service:50051
       GRPC_CLIENT_CERT_PATH: /run/secrets/group-client-cert
       GRPC_CLIENT_KEY_PATH: /run/secrets/group-client-key
       GRPC_ROOT_CA_PATH: /run/secrets/root-ca-cert
-    expose:
-      - "8005"
+
+    ports:
+      - "8005:8005"
+      - "51052:50052"
+
+    volumes:
+      - ../Circle-up-/services/group-service/certs:/run/circleup/certs:ro
+
     secrets:
       - source: root-ca-cert
         target: /run/secrets/root-ca-cert
@@ -74,8 +89,10 @@ services:
         target: /run/secrets/group-client-cert
       - source: group-client-key
         target: /run/secrets/group-client-key
+
     networks:
       - circleup-internal
+
     depends_on:
       - user-service
 
@@ -103,4 +120,3 @@ secrets:
     file: ${CIRCLEUP_GROUP_CLIENT_CERT_FILE:-C:/ProgramData/CircleUp/pki/services/group-service/client.crt}
   group-client-key:
     file: ${CIRCLEUP_GROUP_CLIENT_KEY_FILE:-C:/ProgramData/CircleUp/pki/services/group-service/client.key}
-
