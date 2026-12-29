@@ -1,11 +1,16 @@
-﻿# Python cache and test artifacts
+# Python cache and test artifacts
 __pycache__/
 *.py[cod]
+*.pyd
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 
-# Environment and secrets
+# Virtual environments
+venv/
+.venv/
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
@@ -13,13 +18,28 @@ __pycache__/
 # Certificates and private keys
 **/certs/
 **/keys/
-*.pem
+certs/
 *.key
-*.crt
-*.cer
+*.pem
 *.p12
 *.pfx
+*.pk8
+*.p8
+*.jks
+*.keystore
+*.crt
+*.cer
+*.cert
+*.csr
+*.der
 
-# Virtual environments
-.venv/
-venv/
+# Allow public JWT verification keys
+!**/public_key.pem
+!services/group-service/app/core/keys/
+!services/group-service/app/core/keys/public.pem
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
