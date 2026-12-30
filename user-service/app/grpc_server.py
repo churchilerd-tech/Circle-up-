@@ -11,8 +11,8 @@ from proto.user import user_pb2_grpc
 
 ALLOWED_CLIENT_URI_SANS = {
     b"spiffe://circleup/collaboration-service",
-    b"spiffe://circleup/group-service",
-    b"spiffe://circleup/messaging-service",
+    b"spiffe://circleup.local/service/group-service",
+    b"spiffe://circleup.local/service/messaging-service",
 }
 
 
@@ -63,3 +63,4 @@ def create_user_grpc_server(
         server,
     )
     return server
+
