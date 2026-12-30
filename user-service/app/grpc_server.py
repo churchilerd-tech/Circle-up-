@@ -12,6 +12,7 @@ from proto.user import user_pb2_grpc
 ALLOWED_CLIENT_URI_SANS = {
     b"spiffe://circleup/collaboration-service",
     b"spiffe://circleup/group-service",
+    b"spiffe://circleup/messaging-service",
 }
 
 
