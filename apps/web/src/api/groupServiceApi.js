@@ -6,6 +6,8 @@ import {
   initialApproval,
 } from "../data/mockData";
 
+import { liveGroupServiceApi } from "./liveGroupServiceApi";
+
 const storageKey = "circleup.groups";
 const invitationKey = "circleup.groupInvitations";
 const approvalKey = "circleup.parentApproval";
@@ -212,7 +214,7 @@ const mockApi = {
   },
 };
 
-export const groupServiceApi = {
+const existingGroupServiceApi = {
   async getGroups() {
     return serviceUrl ? request("/api/groups") : mockApi.getGroups();
   },
@@ -289,3 +291,6 @@ export const groupServiceApi = {
       : mockApi.getApproval();
   },
 };
+
+export const groupServiceApi = serviceUrl ? liveGroupServiceApi : existingGroupServiceApi;
+export const groupServiceIsLive = Boolean(serviceUrl);

@@ -210,6 +210,42 @@
   box-shadow: var(--shadow);
 }
 
+.signin-card--auth {
+  width: min(100%, 460px);
+  padding: 44px;
+}
+
+.signin-card-header {
+  text-align: center;
+}
+
+.signin-card-header .brand-mark {
+  margin: 0 auto 18px;
+}
+
+.signin-card--auth .subtitle {
+  margin-bottom: 24px;
+}
+
+.signin-card--auth form {
+  gap: 12px;
+}
+
+.signin-card--auth input {
+  min-height: 46px;
+}
+
+.signin-card--auth button[type="submit"] {
+  min-height: 48px;
+}
+
+.signin-card--auth .state-card--error {
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  text-align: left;
+}
+
 .brand-mark {
   display: grid;
   width: 48px;
@@ -1491,6 +1527,7 @@ a { color: var(--ink); font-weight: 700; }
   .page-heading { align-items: start; flex-direction: column; }
   .page-heading button, .page-heading .upload-button { width: 100%; }
   .signin-card { padding: 28px 22px; }
+  .signin-card--auth { padding: 28px 22px; }
   .group-card-grid, .summary-cards, .event-grid, .settings-grid, .health-grid { grid-template-columns: 1fr; }
   .photo-grid { grid-template-columns: 1fr; }
   .expense-row { grid-template-columns: auto 1fr auto; }

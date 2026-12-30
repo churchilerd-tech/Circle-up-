@@ -41,3 +41,32 @@ npm run dev
 ```
 
 The endpoint contract is documented in `BACKEND_API.md`.
+
+## Group Service integration
+
+Development uses the FastAPI routes from `feature/group-service`. The Vite
+development server forwards `/group-service` to `http://127.0.0.1:8005` by
+default. To use another address, set `GROUP_SERVICE_PROXY_TARGET` in
+`.env.local` before starting Vite. The browser talks to the Vite proxy.
+
+From the frontend folder run
+
+```powershell
+npm ci
+npm run dev
+```
+
+Start the Group Service separately using its repository's Compose file and
+required environment configuration. Email invitations also depend on the
+Group Service's User Service lookup being configured. Live group endpoints
+require a current user recognized by the backend.
+
+The service returns member IDs without names or avatars, so the UI displays
+IDs. It does not provide a group invitation list or invitation expiry dates.
+The UI shows sent invitations from the current browser session only. Parent
+approval requests use the service's request endpoints.
+
+To use the local mock instead, set `VITE_GROUP_SERVICE_URL=` in `.env.local`
+and restart Vite. For deployment, set the frontend service URL at build time
+and configure the hosting server to route that URL to the Group Service. The
+Vite development proxy is not part of the static build.

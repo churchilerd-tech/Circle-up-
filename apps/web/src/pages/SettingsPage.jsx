@@ -7,18 +7,22 @@ export default function SettingsPage({ language, onLanguageChange, onReplayTutor
   const [restoreFile, setRestoreFile] = useState("");
 
   function exportBackup() {
-    const chats = window.localStorage.getItem("circleup.chat") || "[]";
-    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), chats: JSON.parse(chats) }, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "circleup-chat-demo-backup.json";
-    link.click();
-    URL.revokeObjectURL(url);
-    const date = new Date().toLocaleString();
-    window.localStorage.setItem("circleup.backupDate", date);
-    setBackupStatus(date);
-    setNotice("Demo backup exported.");
+    try {
+      const chats = window.localStorage.getItem("circleup.chat") || "[]";
+      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), chats: JSON.parse(chats) }, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "circleup-chat-demo-backup.json";
+      link.click();
+      URL.revokeObjectURL(url);
+      const date = new Date().toLocaleString();
+      window.localStorage.setItem("circleup.backupDate", date);
+      setBackupStatus(date);
+      setNotice("Demo backup exported.");
+    } catch {
+      setNotice("Demo chat data is invalid and could not be exported.");
+    }
   }
 
   function restoreBackup(event) {

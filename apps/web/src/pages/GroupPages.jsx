@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import UserAvatar from "../components/UserAvatar";
-import { groupServiceApi } from "../api/groupServiceApi";
+import { groupServiceApi, groupServiceIsLive } from "../api/groupServiceApi";
 import { currentUser } from "../data/mockData";
 
 function PageHeading({ eyebrow, title, description, action }) {
@@ -126,7 +126,7 @@ function GroupForm({ initial = {}, onSubmit, onCancel, submitLabel, canEditSetti
 }
 
 function MemberRow({ member, currentRole, onRole, onRemove, onOpenChat }) {
-  const isCurrent = member.id === currentUser.id;
+  const isCurrent = member.isCurrent || member.id === currentUser.id;
   const canManage = currentRole === "OWNER";
   const canPromote = canManage && !isCurrent && member.role === "MEMBER";
   const canDemote = canManage && !isCurrent && member.role === "OWNER";
@@ -150,6 +150,7 @@ function MemberRow({ member, currentRole, onRole, onRemove, onOpenChat }) {
 
 function InvitationsPanel({ group, currentRole, onChange }) {
   const [query, setQuery] = useState("");
+  const [email, setEmail] = useState("");
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -158,7 +159,7 @@ function InvitationsPanel({ group, currentRole, onChange }) {
   const invitations = group.invitations || [];
 
   useEffect(() => {
-    if (!canInvite) return;
+    if (!canInvite || groupServiceIsLive) return;
     let active = true;
     groupServiceApi.searchUsers(query)
       .then((result) => active && setUsers(result))
@@ -189,11 +190,32 @@ function InvitationsPanel({ group, currentRole, onChange }) {
     }
   }
 
+  async function inviteByEmail(event) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    try {
+      await groupServiceApi.inviteUser(group.id, email.trim());
+      setMessage(`Invitation sent to ${email.trim()}.`);
+      setEmail("");
+      onChange();
+    } catch (reason) {
+      setError(reason.message || "The invitation could not be sent.");
+    }
+  }
+
   return (
     <section className="panel">
       <h2>Invitations</h2>
       {!canInvite && <p className="helper-copy">Only owners can invite users because members are not allowed to invite people.</p>}
-      {canInvite && (
+      {canInvite && groupServiceIsLive && (
+        <form onSubmit={inviteByEmail}>
+          <label htmlFor="invite-email">Invite by email</label>
+          <input id="invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          <button type="submit">Send Invitation</button>
+        </form>
+      )}
+      {canInvite && !groupServiceIsLive && (
         <>
           <label htmlFor="invite-search">Search registered CircleUp users</label>
           <input id="invite-search" value={query} onChange={(event) => {
@@ -217,11 +239,12 @@ function InvitationsPanel({ group, currentRole, onChange }) {
       <ErrorMessage message={error} />
       {message && <p className="notice" role="status">{message}</p>}
       <h3>Pending invitations</h3>
+      {groupServiceIsLive && <p className="helper-copy">Only invitations sent in this browser session are shown here.</p>}
       {invitations.filter((item) => item.status === "PENDING").length ? invitations
         .filter((item) => item.status === "PENDING")
         .map((invitation) => (
           <div className="invitation-row" key={invitation.id}>
-            <span><strong>{invitation.userName || invitation.userId}</strong><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></span>
+            <span><strong>{invitation.userName || invitation.userId}</strong>{invitation.expiresAt && <small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small>}</span>
             <button className="secondary-button" type="button" onClick={() => cancel(invitation.id)}>Cancel Invitation</button>
           </div>
         )) : <p className="empty-copy">No pending invitations.</p>}
@@ -229,12 +252,12 @@ function InvitationsPanel({ group, currentRole, onChange }) {
   );
 }
 
-function GroupDetails({ group, onBack, onRefresh, onDeleted, onOpenChat }) {
+function GroupDetails({ group, onBack, onRefresh, onDeleted, onOpenChat, detailsLoading, detailsError, onRetry }) {
   const [tab, setTab] = useState("overview");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const currentMember = group.members.find((member) => member.id === currentUser.id);
+  const currentMember = group.members.find((member) => member.isCurrent || member.id === currentUser.id);
   const currentRole = currentMember?.role || "MEMBER";
   const canEdit = currentRole === "OWNER" || group.settings.membersCanEdit;
   const canLeave = currentRole === "OWNER" || group.settings.membersCanLeave;
@@ -267,7 +290,10 @@ function GroupDetails({ group, onBack, onRefresh, onDeleted, onOpenChat }) {
   }
 
   async function saveEdit(data) {
-    const saved = await run(() => groupServiceApi.updateGroup(group.id, data), "Group details saved.");
+    const changes = currentRole === "OWNER" ? data : {
+      name: data.name, description: data.description, picture: data.picture,
+    };
+    const saved = await run(() => groupServiceApi.updateGroup(group.id, changes), "Group details saved.");
     if (saved) setTab("overview");
   }
 
@@ -276,7 +302,10 @@ function GroupDetails({ group, onBack, onRefresh, onDeleted, onOpenChat }) {
       <PageHeading eyebrow="Group details" title={group.name} description={group.description}
         action={<button className="secondary-button" type="button" onClick={onBack}>Back to My Groups</button>} />
       {busy && <Loading label="Saving group changes..." />}
+      {detailsLoading && <Loading label="Refreshing group details..." />}
       <ErrorMessage message={error} />
+      <ErrorMessage message={detailsError} />
+      {detailsError && <button className="secondary-button" type="button" onClick={onRetry}>Retry loading details</button>}
       {message && <p className="notice" role="status">{message}</p>}
       <div className="detail-tabs" role="tablist" aria-label="Group sections">
         {detailTabs.map((value) => (
@@ -308,7 +337,7 @@ function GroupDetails({ group, onBack, onRefresh, onDeleted, onOpenChat }) {
             }>Delete Group</button>}
             {canLeave
               ? <button className="secondary-button" type="button" onClick={() =>
-                  confirmAction(() => groupServiceApi.leaveGroup(group.id), `Leave ${group.name}?`, "You left the group.")
+                  confirmAction(() => groupServiceApi.leaveGroup(group.id), `Leave ${group.name}?`, "You left the group.", onDeleted, false)
                 }>Leave Group</button>
               : <small className="action-help">This group does not allow members to leave.</small>}
           </div>
@@ -354,6 +383,7 @@ export function GroupsPage({ onOpenChat }) {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [failedOpenId, setFailedOpenId] = useState(null);
 
   async function refresh(groupId = selected?.id) {
     setLoading(true);
@@ -397,9 +427,11 @@ export function GroupsPage({ onOpenChat }) {
   async function openGroup(groupId) {
     setLoading(true);
     setError("");
+    setFailedOpenId(null);
     try {
       setSelected(await groupServiceApi.getGroup(groupId));
     } catch (reason) {
+      setFailedOpenId(groupId);
       setError(reason.message || "Group details could not be loaded.");
     } finally {
       setLoading(false);
@@ -412,6 +444,9 @@ export function GroupsPage({ onOpenChat }) {
     onRefresh={() => refresh(selected.id)}
     onDeleted={() => { setSelected(null); refresh(null); }}
     onOpenChat={onOpenChat}
+    detailsLoading={loading}
+    detailsError={error}
+    onRetry={() => refresh(selected.id)}
   />;
 
   return (
@@ -420,6 +455,9 @@ export function GroupsPage({ onOpenChat }) {
         action={<button type="button" onClick={() => setCreating(true)}>+ Create Group</button>} />
       {notice && <p className="notice" role="status">{notice}</p>}
       <ErrorMessage message={error} />
+      {error && <button className="secondary-button" type="button" onClick={() =>
+        failedOpenId ? openGroup(failedOpenId) : refresh(null)
+      }>Retry</button>}
       {creating && <GroupForm submitLabel="Create Group" onCancel={() => setCreating(false)} onSubmit={create} />}
       {loading ? <Loading /> : groups.length ? (
         <div className="group-card-grid group-card-grid--list">
@@ -431,7 +469,7 @@ export function GroupsPage({ onOpenChat }) {
             </button>
           ))}
         </div>
-      ) : <div className="state-card">You have not joined any groups yet. Create one to get started.</div>}
+      ) : !error ? <div className="state-card">You have not joined any groups yet. Create one to get started.</div> : null}
     </>
   );
 }
@@ -478,32 +516,80 @@ export function MyInvitationsPage() {
     <>
       <PageHeading eyebrow="Invitations" title="My Invitations" description="Review invitations from your CircleUp groups." />
       <ErrorMessage message={error} />
+      {error && <button className="secondary-button" type="button" onClick={refresh}>Retry</button>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {loading ? <Loading /> : items.length ? (
         <div className="invitation-page-list">
           {items.map((invitation) => {
-            const expired = invitation.status === "PENDING" && new Date(invitation.expiresAt) < new Date();
+            const expired = invitation.status === "PENDING" && invitation.expiresAt && new Date(invitation.expiresAt) < new Date();
             const status = expired ? "EXPIRED" : invitation.status;
             return (
               <article className="panel invitation-detail" key={invitation.id}>
                 <div><p className="eyebrow">{status}</p><h2>{invitation.groupName}</h2><p>Invited by {invitation.invitedBy}</p>
-                  <small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>
-                {status === "PENDING" ? (
+                  {invitation.expiresAt && <small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small>}</div>
+                {status === "PENDING" && (!groupServiceIsLive || invitation.canRespond) ? (
                   <div className="form-actions">
                     <button type="button" onClick={() => respond(invitation, "ACCEPTED")}>Accept</button>
                     <button className="secondary-button" type="button" onClick={() => respond(invitation, "DECLINED")}>Decline</button>
                   </div>
-                ) : <p className="helper-copy">{status === "EXPIRED" ? "This invitation expired after 7 days." : `This invitation is ${status.toLowerCase()}.`}</p>}
+                ) : <p className="helper-copy">{invitation.displayMessage || (status === "PENDING" ? "Waiting for approval." : `This invitation is ${status.toLowerCase()}.`)}</p>}
               </article>
             );
           })}
         </div>
-      ) : <div className="state-card">No group invitations yet.</div>}
+      ) : !error ? <div className="state-card">No group invitations yet.</div> : null}
     </>
   );
 }
 
 export function ParentApprovalPage() {
+  return groupServiceIsLive ? <LiveParentApprovalPage /> : <MockParentApprovalPage />;
+}
+
+function LiveParentApprovalPage() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function refresh() {
+    try {
+      setItems(await groupServiceApi.getApprovalRequests());
+    } catch (reason) {
+      setError(reason.message || "Approval requests could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { refresh(); }, []);
+
+  async function respond(id, decision) {
+    setError("");
+    try {
+      await groupServiceApi.respondToApproval(id, decision);
+      await refresh();
+    } catch (reason) {
+      setError(reason.message || "The approval could not be saved.");
+    }
+  }
+
+  return <>
+    <PageHeading eyebrow="Parent approval" title="Approval Requests" description="Review pending group invitations." />
+    <ErrorMessage message={error} />
+    {error && <button className="secondary-button" type="button" onClick={refresh}>Retry</button>}
+    {loading ? <Loading /> : items.length ? items.map((item) => (
+      <section className="panel" key={item.invitation_id}>
+        <h2>{item.group_name}</h2><p>{item.child_email}</p>
+        <div className="form-actions">
+          <button type="button" onClick={() => respond(item.invitation_id, "approve")}>Approve</button>
+          <button type="button" className="secondary-button" onClick={() => respond(item.invitation_id, "reject")}>Reject</button>
+        </div>
+      </section>
+    )) : <div className="state-card">No pending approval requests.</div>}
+  </>;
+}
+
+function MockParentApprovalPage() {
   const [approval, setApproval] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
