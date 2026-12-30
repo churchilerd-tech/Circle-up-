@@ -1,5 +1,21 @@
 
 services:
+  frontend:
+    image: circleup-web:latest
+    container_name: circleup-web
+    build:
+      context: https://github.com/churchilerd-tech/Circle-up-.git#frontend-status-page:apps/web
+      dockerfile: Dockerfile
+      args:
+        VITE_GROUP_SERVICE_URL: /group-service
+        VITE_USER_SERVICE_URL: http://127.0.0.1:9080/users
+
+    depends_on:
+      - group-service
+
+    ports:
+      - "5173:80"
+
   group-service:
     image: circleup-group-service:latest
     container_name: circleup-group-service
