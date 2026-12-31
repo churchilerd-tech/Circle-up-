@@ -1,5 +1,4 @@
-
-services:
+﻿services:
   user-service:
     build:
       context: .
@@ -68,13 +67,9 @@ services:
       GRPC_ENABLED: "true"
       GRPC_BIND_ADDRESS: "0.0.0.0"
       GRPC_PORT: "50052"
-
       GRPC_SERVER_CERT: /run/circleup/certs/group-service-server.crt
       GRPC_SERVER_KEY: /run/circleup/certs/group-service-server.key
       GRPC_ROOT_CA: /run/circleup/certs/root-ca.crt
-
-      GRPC_ALLOWED_CLIENT_SAN_URIS: "spiffe://circleup.local/service/messaging-service"
-
       USER_SERVICE_GRPC_TARGET: user-service:50051
       GRPC_CLIENT_CERT_PATH: /run/secrets/group-client-cert
       GRPC_CLIENT_KEY_PATH: /run/secrets/group-client-key
@@ -105,6 +100,21 @@ services:
     depends_on:
       - user-service
 
+  messaging-service:
+    build:
+      context: .
+      dockerfile: services/messaging-service/Dockerfile
+    env_file:
+      - ./services/messaging-service/.env
+    environment:
+      GRPC_ENABLED: "false"
+    ports:
+      - "8006:8006"
+    volumes:
+      - ./services/messaging-service/keys/public.pem:/app/services/messaging-service/keys/public.pem:ro
+    networks:
+      - circleup-internal
+
 secrets:
   user-jwt-private-key:
     file: ${CIRCLEUP_JWT_PRIVATE_KEY_FILE:-C:/ProgramData/CircleUp/jwt/private.pem}
@@ -124,7 +134,6 @@ secrets:
     file: ${CIRCLEUP_GROUP_CLIENT_CERT_FILE:-C:/ProgramData/CircleUp/pki/services/group-service/client.crt}
   group-client-key:
     file: ${CIRCLEUP_GROUP_CLIENT_KEY_FILE:-C:/ProgramData/CircleUp/pki/services/group-service/client.key}
-
 
 networks:
   circleup-internal:

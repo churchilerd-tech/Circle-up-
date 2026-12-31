@@ -26,3 +26,5 @@ Thumbs.db
 private*.pem
 # Local development TLS certificates
 certs/
+
+!.env.example

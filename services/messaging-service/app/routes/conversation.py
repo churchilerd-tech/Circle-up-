@@ -1,23 +1,27 @@
 ﻿
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy import and_, func, or_
 
 from database import get_db
 from app.core.auth import get_current_user
+from app.core.connection_manager import manager
 
 from app.models.message import (
     Conversation,
     ConversationMember,
     Message,
-    MessageReceipt
+    MessageReceipt,
+    MessageDeletion,
 )
 
 from app.schemas.conversation import (
     PrivateConversationCreate,
     GroupConversationCreate,
     ConversationRead,
-    ConversationInboxRead
+    ConversationInboxRead,
 )
 
 router = APIRouter(
@@ -108,7 +112,6 @@ def create_private_conversation(
 )
 def create_group_conversation(
     payload: GroupConversationCreate,
-    response: Response,
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -145,7 +148,6 @@ def create_group_conversation(
                     detail="You are not a member of this conversation."
                 )
 
-            response.status_code = status.HTTP_200_OK
             return conversation
 
         conversation = Conversation(
@@ -189,18 +191,45 @@ def get_user_conversations(
             detail="You cannot access another user's conversations."
         )
 
-    conversations = (
-        db.query(Conversation)
+    memberships = (
+        db.query(Conversation, ConversationMember)
         .join(
             ConversationMember,
             Conversation.id == ConversationMember.conversation_id
         )
-        .filter(ConversationMember.user_id == current_user["user_id"])
-        .order_by(Conversation.created_at.desc())
+        .filter(
+            ConversationMember.user_id == user_id
+        )
         .all()
     )
 
-    return conversations
+    visible_conversations = []
+
+    for conversation, membership in memberships:
+
+        if membership.hidden_at is None:
+            visible_conversations.append(conversation)
+            continue
+
+        new_message_exists = db.query(Message.id).filter(
+            Message.conversation_id == conversation.id,
+            Message.created_at > membership.hidden_at,
+            Message.deleted_at.is_(None),
+            ~db.query(MessageDeletion).filter(
+                MessageDeletion.message_id == Message.id,
+                MessageDeletion.user_id == user_id,
+            ).exists(),
+        ).first()
+
+        if new_message_exists:
+            visible_conversations.append(conversation)
+
+    visible_conversations.sort(
+        key=lambda conversation: conversation.created_at,
+        reverse=True
+    )
+
+    return visible_conversations
 
 
 @router.get(
@@ -236,12 +265,31 @@ def get_user_inbox(
 
     for conversation, membership in memberships:
 
-        latest_message = (
-            db.query(Message)
-            .filter(Message.conversation_id == conversation.id)
-            .order_by(Message.created_at.desc(), Message.id.desc())
-            .first()
+        latest_message_query = db.query(Message).filter(
+            Message.conversation_id == conversation.id,
+            ~db.query(MessageDeletion).filter(
+                MessageDeletion.message_id == Message.id,
+                MessageDeletion.user_id == authenticated_user_id,
+            ).exists(),
         )
+
+        if membership.cleared_at is not None:
+            latest_message_query = latest_message_query.filter(
+                Message.created_at > membership.cleared_at
+            )
+
+        if membership.hidden_at is not None:
+            latest_message_query = latest_message_query.filter(
+                Message.created_at > membership.hidden_at
+            )
+
+        latest_message = latest_message_query.order_by(
+            Message.created_at.desc(),
+            Message.id.desc()
+        ).first()
+
+        if membership.hidden_at is not None and latest_message is None:
+            continue
 
         participant_id = None
 
@@ -255,7 +303,7 @@ def get_user_inbox(
                 .scalar()
             )
 
-        unread_count = (
+        unread_query = (
             db.query(func.count(Message.id))
             .outerjoin(
                 MessageReceipt,
@@ -269,13 +317,28 @@ def get_user_inbox(
                 Message.sender_id != authenticated_user_id,
                 Message.deleted_at.is_(None),
                 Message.created_at >= membership.joined_at,
+                ~db.query(MessageDeletion).filter(
+                    MessageDeletion.message_id == Message.id,
+                    MessageDeletion.user_id == authenticated_user_id,
+                ).exists(),
                 or_(
                     MessageReceipt.id.is_(None),
                     MessageReceipt.read_at.is_(None)
                 )
             )
-            .scalar()
         )
+
+        if membership.cleared_at is not None:
+            unread_query = unread_query.filter(
+                Message.created_at > membership.cleared_at
+            )
+
+        if membership.hidden_at is not None:
+            unread_query = unread_query.filter(
+                Message.created_at > membership.hidden_at
+            )
+
+        unread_count = unread_query.scalar()
 
         inbox.append({
             "id": conversation.id,
@@ -306,3 +369,97 @@ def get_user_inbox(
     )
 
     return inbox
+
+
+@router.post("/{conversation_id}/clear")
+async def clear_chat(
+    conversation_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user_id = current_user["user_id"]
+
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == conversation_id,
+        ConversationMember.user_id == user_id,
+    ).first()
+
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this conversation.",
+        )
+
+    try:
+        membership.cleared_at = datetime.now(timezone.utc)
+        db.commit()
+
+        await manager.broadcast_user(
+            conversation_id,
+            user_id,
+            {
+                "type": "chat_cleared",
+                "conversation_id": conversation_id,
+            },
+        )
+
+        return {"detail": "Chat cleared successfully."}
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.delete("/{conversation_id}")
+async def delete_chat(
+    conversation_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user_id = current_user["user_id"]
+
+    conversation = db.query(Conversation).filter(
+        Conversation.id == conversation_id
+    ).first()
+
+    if conversation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found.",
+        )
+
+    if conversation.conversation_type != "private":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Delete Chat is only available for personal conversations.",
+        )
+
+    membership = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == conversation_id,
+        ConversationMember.user_id == user_id,
+    ).first()
+
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this conversation.",
+        )
+
+    try:
+        membership.hidden_at = datetime.now(timezone.utc)
+        db.commit()
+
+        await manager.broadcast_user(
+            conversation_id,
+            user_id,
+            {
+                "type": "chat_deleted",
+                "conversation_id": conversation_id,
+            },
+        )
+
+        return {"detail": "Chat deleted successfully."}
+
+    except Exception:
+        db.rollback()
+        raise

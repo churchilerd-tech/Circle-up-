@@ -10,28 +10,17 @@ from proto.group import group_pb2_grpc
 from app.grpc.group_servicer import GroupServicer
 
 
+ALLOWED_CLIENT_URI_SANS = {
+    "spiffe://circleup.local/service/messaging-service",
+    "spiffe://circleup.local/service/shared-service-client",
+}
+
+
 def _required_env(name: str) -> str:
     value = os.getenv(name)
     if not value:
         raise RuntimeError(f"Missing required gRPC setting: {name}")
     return value
-
-
-def _allowed_client_identities() -> set[str]:
-    configured = _required_env("GRPC_ALLOWED_CLIENT_SAN_URIS")
-
-    identities = {
-        identity.strip()
-        for identity in configured.split(",")
-        if identity.strip()
-    }
-
-    if not identities:
-        raise RuntimeError(
-            "At least one approved client SPIFFE identity is required."
-        )
-
-    return identities
 
 
 def _authorize_client(context, allowed_identities: set[str]) -> None:
@@ -58,10 +47,8 @@ def _authorize_client(context, allowed_identities: set[str]) -> None:
 
 
 def create_group_grpc_server():
-    allowed_identities = _allowed_client_identities()
-
     def request_hook(method, context):
-        _authorize_client(context, allowed_identities)
+        _authorize_client(context, ALLOWED_CLIENT_URI_SANS)
 
     server = create_secure_server(
         bind_address=(

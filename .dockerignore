@@ -22,3 +22,21 @@
 **/*.keystore
 **/pki/
 **/pki-tests/
+
+# CircleUp public keys only
+!services/group-service/app/core/keys/
+!services/group-service/app/core/keys/public.pem
+!services/messaging-service/app/core/keys/
+!services/messaging-service/app/core/keys/public.pem
+!services/call-service/app/core/public_key.pem
+!services/shared-service/app/core/public_key.pem
+!services/notification-service/app/core/public_key.pem
+
+# Keep only public.pem in service key directories
+!services/group-service/app/core/keys/
+services/group-service/app/core/keys/*
+!services/group-service/app/core/keys/public.pem
+
+!services/messaging-service/app/core/keys/
+services/messaging-service/app/core/keys/*
+!services/messaging-service/app/core/keys/public.pem

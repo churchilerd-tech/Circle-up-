@@ -1,4 +1,5 @@
-﻿from collections import defaultdict
+﻿
+from collections import defaultdict
 
 from fastapi import WebSocket
 
@@ -49,6 +50,22 @@ class ConnectionManager:
                     await websocket.send_json(data)
                 except Exception:
                     pass
+
+    async def broadcast_user(
+        self,
+        conversation_id: int,
+        user_id: int,
+        data: dict
+    ):
+        user_connections = self.connections.get(
+            conversation_id, {}
+        ).get(user_id, set())
+
+        for websocket in list(user_connections):
+            try:
+                await websocket.send_json(data)
+            except Exception:
+                pass
 
 
 manager = ConnectionManager()
