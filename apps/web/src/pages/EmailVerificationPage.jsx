@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import StatusPage from "../components/StatusPage";
-import { verifyEmail } from "../api/userServiceApi";
+import { resendVerificationEmail, verifyEmail } from "../api/userServiceApi";
 
 const statusMessages = {
   pending: "We're verifying your email address. This may take a moment.",
   success: "Your email address has been verified. You can now sign in.",
-  error: "This verification link is invalid or could not be verified.",
-  expired: "This verification link has expired. Request a new verification email.",
+  error: "This verification link is invalid or has already been used. Request a new verification email to try again.",
+  expired: "This verification link has expired. Request a new verification email to try again.",
 };
 
 const verificationRequests = new Map();
@@ -35,11 +35,17 @@ function verifyEmailToken(token) {
 
 export default function EmailVerificationPage({ token }) {
   const [verification, setVerification] = useState(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [resendOpen, setResendOpen] = useState(false);
+  const [resendEmail, setResendEmail] = useState("");
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState({ kind: "", text: "" });
   const status = !token
     ? "error"
     : verification?.token === token
       ? verification.status
       : "pending";
+  const canResend = status === "error" || status === "expired";
 
   useLayoutEffect(() => {
     const url = new URL(window.location.href);
@@ -70,24 +76,78 @@ export default function EmailVerificationPage({ token }) {
     }
   }, []);
 
-  useEffect(() => {
-    if (!token) return undefined;
+  async function handleVerify() {
+    if (!token || verifyBusy) return;
 
-    let cancelled = false;
-    verifyEmailToken(token).then((status) => {
-      if (!cancelled) setVerification({ token, status });
-    });
+    setVerifyBusy(true);
+    const result = await verifyEmailToken(token);
+    setVerification({ token, status: result });
+    if (result === "success") {
+      window.sessionStorage.removeItem("circleup.emailVerificationToken");
+    }
+    setVerifyBusy(false);
+  }
 
-    return () => {
-      cancelled = true;
-    };
-  }, [token]);
+  async function handleResend(event) {
+    event.preventDefault();
+    const email = resendEmail.trim();
+    if (!email) return;
+
+    setResendBusy(true);
+    setResendFeedback({ kind: "", text: "" });
+    try {
+      const response = await resendVerificationEmail(email);
+      setResendFeedback({
+        kind: "status",
+        text: response.message || "Verification email request completed.",
+      });
+      setResendOpen(false);
+    } catch (error) {
+      setResendFeedback({
+        kind: "error",
+        text: error.message || "Could not resend the verification email.",
+      });
+    } finally {
+      setResendBusy(false);
+    }
+  }
 
   return (
-    <StatusPage
-      state={status}
-      message={statusMessages[status]}
-      focusHeading
-    />
+    <>
+      <StatusPage
+        state={status}
+        message={statusMessages[status]}
+        focusHeading
+        actionLabel={status === "success" ? "Sign In" : canResend ? "Resend verification email" : verifyBusy ? "Verifying…" : "Verify email"}
+        actionAriaLabel={status === "success" ? "Sign In" : canResend ? "Resend verification email" : verifyBusy ? "Verifying email address" : "Verify email address"}
+        onAction={status === "success" ? () => { window.location.hash = "signin"; } : canResend ? () => setResendOpen(true) : handleVerify}
+      />
+      {canResend && resendOpen && (
+        <form className="status-resend" onSubmit={handleResend}>
+          <label htmlFor="resend-email">Account email</label>
+          <input
+            id="resend-email"
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            value={resendEmail}
+            onChange={(event) => setResendEmail(event.target.value)}
+            required
+          />
+          <button type="submit" disabled={resendBusy}>
+            {resendBusy ? "Sending…" : "Send verification email"}
+          </button>
+        </form>
+      )}
+      {resendFeedback.text && (
+        <p
+          className={`status-resend-feedback form-message--${resendFeedback.kind}`}
+          role={resendFeedback.kind === "error" ? "alert" : "status"}
+        >
+          {resendFeedback.text}
+        </p>
+      )}
+    </>
   );
 }

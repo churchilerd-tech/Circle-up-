@@ -1,0 +1,80 @@
+services:
+  etcd:
+    image: bitnamilegacy/etcd:3.5.11
+    environment:
+      ALLOW_NONE_AUTHENTICATION: "yes"
+    expose:
+      - "2379"
+      - "2380"
+    volumes:
+      - etcd-data:/bitnami/etcd
+    networks:
+      - apisix-control
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - ETCDCTL_API=3 etcdctl endpoint health --endpoints=http://127.0.0.1:2379
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  apisix:
+    image: apache/apisix:3.21.0-debian
+    environment:
+      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?Set APISIX_ADMIN_KEY from an approved secret source}
+    ports:
+      - "127.0.0.1:9080:9080"
+      - "127.0.0.1:9180:9180"
+    volumes:
+      - ./config.template.yaml:/usr/local/apisix/conf/config.yaml:ro
+    networks:
+      - apisix-gateway
+      - apisix-control
+    depends_on:
+      etcd:
+        condition: service_healthy
+
+  user-service:
+    build:
+      context: ..
+      dockerfile: user-service/Dockerfile
+    env_file:
+      - ../user-service/.env
+    environment:
+      RUNNING_IN_DOCKER: "true"
+      GRPC_ENABLED: "true"
+      GRPC_BIND_ADDRESS: "0.0.0.0:50051"
+      GRPC_SERVER_CERT_PATH: /run/secrets/user-server-cert
+      GRPC_SERVER_KEY_PATH: /run/secrets/user-server-key
+      GRPC_ROOT_CA_PATH: /run/secrets/root-ca-cert
+    ports:
+      - "127.0.0.1:8001:8000"
+    expose:
+      - "50051"
+    volumes:
+      - ../user-service/keys:/app/keys:ro
+      - C:/ProgramData/CircleUp/pki/root-ca.crt:/run/secrets/root-ca-cert:ro
+      - C:/ProgramData/CircleUp/pki/services/user-service/server.crt:/run/secrets/user-server-cert:ro
+      - C:/ProgramData/CircleUp/pki/services/user-service/server.key:/run/secrets/user-server-key:ro
+    networks:
+      apisix-gateway:
+        aliases:
+          - user-service
+    depends_on:
+      - etcd
+
+networks:
+  apisix-gateway:
+    name: apisix_circleup-apisix
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
+  apisix-control:
+    name: apisix_control
+    driver: bridge
+    internal: true
+
+volumes:
+  etcd-data:

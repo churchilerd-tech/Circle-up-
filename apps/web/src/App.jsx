@@ -2,9 +2,14 @@ import { useEffect, useState } from "react";
 import "./App.css";
 import Dashboard from "./Dashboard";
 import { LanguageSetup, Tutorial } from "./components/Onboarding";
+import StatusPage from "./components/StatusPage";
 import PasswordResetFlow from "./pages/PasswordResetPages";
+import {
+  emailVerificationTokenKey,
+  passwordResetTokenKey,
+  tokenFromLocation as readLocationToken,
+} from "./routeToken";
 import EmailVerificationPage from "./pages/EmailVerificationPage";
-import StatusPagePreview from "./pages/StatusPagePreview";
 import {
   clearAccessToken,
   getAccessToken,
@@ -39,20 +44,8 @@ function resolvePage(authenticated) {
   return authenticated ? "app" : "signin";
 }
 
-function tokenFromLocation() {
-  const searchParams = new URLSearchParams(window.location.search);
-  if (searchParams.has("token")) {
-    return searchParams.get("token") || "";
-  }
-
-  const hash = window.location.hash.slice(1);
-  const queryIndex = hash.indexOf("?");
-  if (queryIndex === -1) return null;
-
-  const fragmentParams = new URLSearchParams(hash.slice(queryIndex + 1));
-  return fragmentParams.has("token")
-    ? fragmentParams.get("token") || ""
-    : null;
+function tokenFromLocation(page = hashPage()) {
+  return readLocationToken(window.location, window.sessionStorage, page);
 }
 
 function IntroScreen({ launching, onStart }) {
@@ -382,7 +375,13 @@ function App() {
       const currentHash = hashPage();
       const hasToken = Boolean(getAccessToken());
       if (updateRouteToken) {
-        setRouteToken(tokenFromLocation());
+        if (currentHash === "status-page" || currentHash === "reset-password") {
+          setRouteToken(tokenFromLocation(currentHash));
+        } else {
+          window.sessionStorage.removeItem(emailVerificationTokenKey);
+          window.sessionStorage.removeItem(passwordResetTokenKey);
+          setRouteToken(null);
+        }
       }
       setAuthenticated(hasToken);
       setHashRevision((revision) => revision + 1);
@@ -506,7 +505,17 @@ function App() {
     if (routeToken !== null) {
       return <EmailVerificationPage key={hashRevision} token={routeToken} />;
     }
-    return <StatusPagePreview key={hashRevision} />;
+    return (
+      <StatusPage
+        key={hashRevision}
+        state="error"
+        heading="Verification link not found"
+        message="This link is missing its verification token. Open the link in your newest CircleUp verification email, or go to sign in and request a new verification email."
+        actionLabel="Go to sign in"
+        onAction={() => { window.location.hash = "signin"; }}
+        focusHeading
+      />
+    );
   }
   if (passwordResetPages.has(page)) {
     return (

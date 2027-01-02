@@ -4,7 +4,7 @@ const statusContent = {
   success: {
     label: "Success",
     heading: "You're all set",
-    message: "Your CircleUp account has been updated successfully.",
+    message: "Your email has been successfully verified. Your CircleUp account is ready!",
     icon: "✓",
   },
   pending: {

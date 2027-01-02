@@ -201,6 +201,28 @@
   background: #62508f;
 }
 
+.status-resend {
+  width: min(100%, 420px);
+  margin: 16px auto 0;
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--warm-white);
+  box-shadow: var(--shadow);
+}
+
+.status-resend input {
+  width: 100%;
+}
+
+.status-resend-feedback {
+  width: min(100%, 420px);
+  margin: 12px auto 0;
+  text-align: center;
+}
+
 .signin-card {
   width: min(100%, 420px);
   padding: 40px;

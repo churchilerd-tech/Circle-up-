@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { requestPasswordReset, resetPassword } from "../api/userServiceApi";
+import { passwordResetTokenKey } from "../routeToken";
 
 const passwordRules = [
   {
@@ -308,9 +309,16 @@ export default function PasswordResetFlow({ page, token }) {
     setLoading(true);
     try {
       await resetPassword(token, password);
+      window.sessionStorage.removeItem(passwordResetTokenKey);
       navigate("password-reset-success");
     } catch (requestError) {
-      setError(requestError.message || "Could not reset the password.");
+      if (requestError.message?.toLowerCase().includes("expired")) {
+        setError(
+          "This reset link has expired. Go to Forgot Password and request a fresh reset link.",
+        );
+      } else {
+        setError(requestError.message || "Could not reset the password.");
+      }
     } finally {
       setLoading(false);
     }

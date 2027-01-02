@@ -561,7 +561,10 @@ function LiveParentApprovalPage() {
     }
   }
 
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(refresh, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function respond(id, decision) {
     setError("");

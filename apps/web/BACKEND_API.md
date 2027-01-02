@@ -153,10 +153,10 @@ The frontend password recovery page uses the User Service endpoints:
   the new password. Success is shown only after the backend confirmation.
 
 Set `FRONTEND_RESET_URL` to the frontend reset route. For local Vite development
-on port 5174:
+on port 5173:
 
 ```text
-FRONTEND_RESET_URL=http://localhost:5174/#reset-password
+FRONTEND_RESET_URL=http://localhost:5173/#reset-password
 ```
 
 The service appends the token to that URL. The frontend reads the token from the

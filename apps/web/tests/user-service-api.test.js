@@ -19,6 +19,9 @@ const { profileApi } = await vite.ssrLoadModule("/src/api/profileApi.js");
 const { default: StatusPagePreview } = await vite.ssrLoadModule(
   "/src/pages/StatusPagePreview.jsx",
 );
+const { default: EmailVerificationPage } = await vite.ssrLoadModule(
+  "/src/pages/EmailVerificationPage.jsx",
+);
 const originalWindow = globalThis.window;
 const originalFetch = globalThis.fetch;
 
@@ -263,4 +266,64 @@ test("registration exposes User Service validation errors to the form", async ()
     userServiceApi.registerUser({ email: "member@example.com" }),
     { status: 400, message: "Email already registered" },
   );
+});
+
+test("resend verification sends the email in the POST JSON body without auth", async () => {
+  let request;
+  globalThis.fetch = async (url, options) => {
+    request = { url, options };
+    return new Response(JSON.stringify({ message: "Verification email sent" }), {
+      status: 200,
+    });
+  };
+
+  const result = await userServiceApi.resendVerificationEmail("member@example.com");
+
+  assert.match(request.url, /\/resend-verification$/);
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.options.headers.get("Content-Type"), "application/json");
+  assert.equal(request.options.headers.has("Authorization"), false);
+  assert.deepEqual(JSON.parse(request.options.body), { email: "member@example.com" });
+  assert.deepEqual(result, { message: "Verification email sent" });
+});
+
+test("resend verification surfaces the backend rate-limit detail", async () => {
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({ detail: "Please wait before requesting another verification email" }),
+    { status: 429 },
+  );
+
+  await assert.rejects(
+    userServiceApi.resendVerificationEmail("member@example.com"),
+    { status: 429, message: "Please wait before requesting another verification email" },
+  );
+});
+
+test("verification page starts in pending state while the link is checked", () => {
+  globalThis.window = {
+    ...createWindow(),
+    location: { href: "http://localhost:5174/#status-page?token=bad", hash: "#status-page?token=bad", search: "", pathname: "/" },
+    history: { state: null, replaceState: () => {} },
+  };
+
+  const markup = renderToStaticMarkup(
+    React.createElement(EmailVerificationPage, { token: "bad" }),
+  );
+
+  assert.match(markup, /status-page--pending/);
+  assert.doesNotMatch(markup, /Resend verification email/);
+});
+
+test("verification page keeps the token out of the rendered output", () => {
+  globalThis.window = {
+    ...createWindow(),
+    location: { href: "http://localhost:5174/#status-page?token=bad", hash: "#status-page?token=bad", search: "", pathname: "/" },
+    history: { state: null, replaceState: () => {} },
+  };
+
+  const markup = renderToStaticMarkup(
+    React.createElement(EmailVerificationPage, { token: "secret-token-value" }),
+  );
+
+  assert.doesNotMatch(markup, /secret-token-value/);
 });

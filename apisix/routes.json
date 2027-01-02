@@ -1,0 +1,161 @@
+{
+  "upstreams": [
+    {
+      "id": "circleup-user-service",
+      "name": "circleup-user-service",
+      "type": "roundrobin",
+      "scheme": "http",
+      "nodes": {
+        "user-service:8000": 1
+      },
+      "checks": {
+        "active": {
+          "type": "http",
+          "timeout": 2,
+          "http_path": "/health",
+          "host": "user-service",
+          "healthy": {
+            "interval": 5,
+            "successes": 1
+          },
+          "unhealthy": {
+            "interval": 2,
+            "http_failures": 3
+          }
+        }
+      }
+    },
+    {
+      "id": "circleup-collaboration-service",
+      "name": "circleup-collaboration-service",
+      "type": "roundrobin",
+      "scheme": "http",
+      "nodes": {
+        "collaboration-service:8000": 1
+      },
+      "checks": {
+        "active": {
+          "type": "http",
+          "timeout": 2,
+          "http_path": "/health",
+          "host": "collaboration-service",
+          "healthy": {
+            "interval": 5,
+            "successes": 1
+          },
+          "unhealthy": {
+            "interval": 2,
+            "http_failures": 3
+          }
+        }
+      }
+    },
+    {
+      "id": "circleup-group-service",
+      "name": "circleup-group-service",
+      "type": "roundrobin",
+      "scheme": "http",
+      "nodes": {
+        "group-service:8005": 1
+      },
+      "checks": {
+        "active": {
+          "timeout": 2,
+          "http_path": "/",
+          "host": "group-service",
+          "unhealthy": {
+            "http_failures": 3,
+            "interval": 2
+          },
+          "healthy": {
+            "successes": 1,
+            "interval": 5
+          },
+          "type": "http"
+        }
+      }
+    }
+  ],
+  "routes": [
+    {
+      "id": "1",
+      "name": "circleup-user-service",
+      "uris": [
+        "/users/",
+        "/users/health",
+        "/users/register",
+        "/users/login",
+        "/users/profile",
+        "/users/change-password",
+        "/users/logout",
+        "/users/forgot-password",
+        "/users/reset-password",
+        "/users/verify-email",
+        "/users/resend-verification"
+      ],
+      "methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "OPTIONS"
+      ],
+      "plugins": {
+        "proxy-rewrite": {
+          "regex_uri": [
+            "^/users/(.*)",
+            "/$1"
+          ]
+        }
+      },
+      "upstream_id": "circleup-user-service"
+    },
+    {
+      "id": "2",
+      "name": "circleup-collaboration-service",
+      "uris": [
+        "/expenses",
+        "/expenses/*",
+        "/events",
+        "/events/*",
+        "/auth/me",
+        "/health"
+      ],
+      "methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "OPTIONS"
+      ],
+      "upstream_id": "circleup-collaboration-service"
+    },
+    {
+      "id": "3",
+      "name": "circleup-group-service",
+      "uris": [
+        "/group-service",
+        "/group-service/*"
+      ],
+      "methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "OPTIONS"
+      ],
+      "plugins": {
+        "proxy-rewrite": {
+          "regex_uri": [
+            "^/group-service/?(.*)$",
+            "/$1"
+          ]
+        }
+      },
+      "upstream_id": "circleup-group-service"
+    }
+  ]
+}
